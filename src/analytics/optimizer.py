@@ -271,14 +271,28 @@ def optimize_regime(
     real_returns_full: pd.DataFrame | None = None,
     n_frontier_points: int = 25,
     ir_cdi_ref: float = 0.15,
+    exclude_individual_stocks: bool = True,
 ) -> dict[str, Any]:
-    """Executa otimização de Markowitz preservando o histórico de até 10 anos por ativo."""
+    """Executa otimização de Markowitz com grandes blocos (ETFs, Tesouro, RF, FII e Imóveis).
+
+    Ações individuais (classe == 'ACOES') ficam disponíveis para consulta/busca na Área 1
+    e no construtor manual, mas são excluídas da alocação automática para evitar risco
+    idiossincrático e viés de retrospectiva (hindsight bias).
+    """
     all_ids = list(real_returns_aligned.columns)
-    if include_real_estate:
-        eligible_ids = list(all_ids)
-    else:
+    eligible_ids = []
+    for aid in all_ids:
+        classe = ativos_meta[aid]["classe"]
+        if not include_real_estate and classe == "IMOVEL":
+            continue
+        if exclude_individual_stocks and classe == "ACOES":
+            continue
+        eligible_ids.append(aid)
+
+    # Fallback se o universo de teste tiver apenas ações (mantém compatibilidade com testes sintéticos)
+    if len(eligible_ids) < 2:
         eligible_ids = [
-            aid for aid in all_ids if ativos_meta[aid]["classe"] != "IMOVEL"
+            aid for aid in all_ids if include_real_estate or ativos_meta[aid]["classe"] != "IMOVEL"
         ]
 
     if len(eligible_ids) < 2:
@@ -319,17 +333,17 @@ def optimize_regime(
     if not (np.isfinite(mu_ann).all() and np.isfinite(cov_ann).all()):
         raise ValueError("Vetor de retornos esperados ou matriz de covariância contém NaN/Inf.")
 
-    # Teto de diversificação realista para evitar concentração em um único ativo
+    # Teto de diversificação consistente para evitar concentração extrema em um único ativo
     n_elig = len(eligible_ids)
-    cap_eq = 0.35 if n_elig >= 5 else 1.0
-    cap_arr = 0.25 if n_elig >= 6 else (0.40 if n_elig >= 4 else 1.0)
+    cap_base = 0.40 if n_elig >= 4 else 1.0
+    cap_arr = 0.50 if n_elig >= 4 else 1.0
 
     # 1. Carteira Conservadora (Mínima Variância — foco em preservação de capital e baixa oscilação)
-    w_min_var = _solve_min_variance(cov_ann, max_weight=0.45 if n_elig >= 4 else 1.0)
+    w_min_var = _solve_min_variance(cov_ann, max_weight=cap_base)
     ret_min_var = float(np.dot(w_min_var, mu_ann))
 
     # 2. Carteira Equilibrada (Máximo Sharpe Diversificada — melhor retorno real ajustado ao risco)
-    w_max_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa, max_weight=cap_eq)
+    w_max_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa, max_weight=cap_base)
     ret_max_sharpe = float(np.dot(w_max_sharpe, mu_ann))
 
     # 3. Carteira Arrojada (Crescimento Real Diversificado — busca o topo da fronteira diversificada)
@@ -344,7 +358,7 @@ def optimize_regime(
         if rem <= 1e-9:
             break
 
-    ret_arrojada_target = ret_max_sharpe + 0.72 * max(max_feasible_ret - ret_max_sharpe, 0.0)
+    ret_arrojada_target = ret_max_sharpe + 0.78 * max(max_feasible_ret - ret_max_sharpe, 0.0)
     if max_feasible_ret - ret_min_var > 1e-6:
         w_arrojada = _solve_min_variance(
             cov_ann,

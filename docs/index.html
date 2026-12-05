@@ -114,9 +114,25 @@
           <div>
             <h3 id="table-title">Tabela Comparativa de Métricas Intrínsecas e Complementares — Últimos 120 meses (10 anos)</h3>
             <p class="card-desc">
-              Use a barra de meses acima para comparar curto, médio e longo prazo. Clique em qualquer coluna para ordenar (passe o mouse no título da coluna para ver a definição).
+              Por padrão exibe os <strong>Grandes Blocos</strong> (ETFs, Tesouro Direto, CDI/LCI, FII e Imóvel). Use a busca abaixo para consultar qualquer ativo específico (inclusive ações individuais da B3 como WEGE3, ITUB4, VALE3, PETR4).
             </p>
           </div>
+        </div>
+        <div class="table-search-bar">
+          <div class="search-input-wrap">
+            <input
+              type="search"
+              id="asset-search-input"
+              class="input-field"
+              placeholder="🔍 Buscar ativo, ticker ou classe (ex.: WEGE3, ITUB4, PETR4, BOVA11, IPCA, Imóvel)..."
+              autocomplete="off"
+            />
+          </div>
+          <div class="mini-tabs" id="asset-scope-tabs">
+            <button type="button" class="mini-tab active" data-scope="blocos">Grandes Blocos (Padrão)</button>
+            <button type="button" class="mini-tab" data-scope="todos">Todos (+ Ações Individuais)</button>
+          </div>
+          <span class="search-status" id="asset-search-status"></span>
         </div>
         <details class="glossary-details">
           <summary>📖 Entenda o que significa cada coluna desta tabela (clique para abrir)</summary>
@@ -178,12 +194,21 @@
       </div>
 
       <div class="guide-box">
-        <strong>ℹ️ O que são as 3 carteiras sugeridas pelo otimizador (Markowitz com diversificação)?</strong>
+        <strong>ℹ️ O que são as 3 carteiras sugeridas pelo otimizador (Markowitz com ETFs de índices e grandes blocos)?</strong>
         <ul class="guide-list">
           <li><strong>Conservadora (Mínima Variância):</strong> Prioriza <em>proteção e estabilidade</em>. Busca a menor oscilação possível, concentrando-se em Renda Fixa de baixo risco (CDB, LCI IPCA+ e Tesouro Selic). Indicada para quem não tolera ver o saldo cair.</li>
-          <li><strong>Equilibrada (Máximo Sharpe):</strong> Busca o <em>melhor custo-benefício entre retorno e risco</em>. Combina uma base sólida de Renda Fixa com uma parcela medida de Ações brasileiras e ETFs internacionais (S&amp;P 500) para elevar o retorno real sem disparar a volatilidade.</li>
-          <li><strong>Arrojada (Crescimento Real):</strong> Foca em <em>multiplicação de patrimônio no longo prazo (10–20 anos)</em>. Aloca a maior parte em Renda Variável diversificada (ETF S&amp;P 500 + Ações da B3) combinada com proteção em IPCA+, aceitando quedas temporárias maiores.</li>
+          <li><strong>Equilibrada (Máximo Sharpe):</strong> Busca o <em>melhor custo-benefício entre retorno e risco</em>. Combina uma base sólida de Renda Fixa com uma parcela medida de ETFs de índices (S&amp;P 500 e Ibovespa) e Tesouro para elevar o retorno real sem disparar a volatilidade.</li>
+          <li><strong>Arrojada (Crescimento Real):</strong> Foca em <em>multiplicação de patrimônio no longo prazo (10–20 anos)</em>. Eleva a exposição a ETFs de renda variável (S&amp;P 500 e Ibovespa) combinada com proteção em IPCA+, aceitando quedas temporárias maiores.</li>
         </ul>
+      </div>
+
+      <div class="guide-box guide-method">
+        <strong>📌 Nota Metodológica — Por que usamos ETFs de Índices (e não ações individuais) nos portfólios sugeridos?</strong>
+        <p style="margin:6px 0 0">
+          Para facilitar a montagem prática, eliminar risco específico de empresa (risco idiossincrático) e evitar <em>viés de retrospectiva</em> (escolher hoje ações que brilharam nos últimos 10 anos), os portfólios sugeridos utilizam exclusivamente <strong>grandes blocos e ETFs de índices amplos</strong>.
+          A rigor matemático, incluir ações individuais vencedoras do passado no otimizador pode gerar uma fronteira teórica mais alta — não porque uma ação isolada tenha menos risco que um ETF (na prática, uma ação individual oscila bem mais que um ETF de índice!), mas porque a matriz de covariância combina pequenas fatias de ações com baixa correlação histórica entre si para cancelar parte da volatilidade no passado. Como essa correlação pode quebrar diante de uma crise específica em uma empresa, índices amplos (ETFs) são muito mais robustos para o investidor.
+          <em>Quer consultar as métricas de ações individuais (ITUB4, WEGE3, VALE3, PETR4)? Use a barra de busca na Tabela da Área 1.</em>
+        </p>
       </div>
 
       <div class="portfolio-cards-grid" id="portfolio-summary-cards"></div>
@@ -253,6 +278,48 @@
             <strong>ℹ️ Como ler (PCR e MCR):</strong> Um ativo volátil (como uma ação) pode ter apenas 5% do dinheiro investido, mas responder por 25% do balanço da carteira (PCR). O <strong>MCR</strong> (no hover) mostra quanto o risco total sobe ao adicionar mais daquele ativo.
           </div>
           <div id="chart-weights" class="chart-box chart-md"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>🛠️ Monte Seu Portfólio e Compare com os Sugeridos</h3>
+            <p class="card-desc">
+              Defina os percentuais desejados nos blocos abaixo para ver instantaneamente onde sua carteira fica na <strong>Fronteira Eficiente</strong> (losango roxo ◆) e comparar retorno real, risco, Sharpe e drawdown lado a lado com Conservadora, Equilibrada e Arrojada.
+            </p>
+          </div>
+          <div class="builder-actions">
+            <button type="button" class="btn-outline" data-copy-port="conservadora">Copiar Conservadora</button>
+            <button type="button" class="btn-outline" data-copy-port="equilibrada">Copiar Equilibrada</button>
+            <button type="button" class="btn-outline" data-copy-port="arrojada">Copiar Arrojada</button>
+            <button type="button" class="btn-primary-sm" id="btn-normalize-custom">Normalizar p/ 100%</button>
+            <button type="button" class="btn-outline" id="btn-zero-custom">Zerar</button>
+          </div>
+        </div>
+
+        <div class="builder-sum-bar">
+          <span id="custom-sum-badge" class="sum-badge sum-ok">Soma dos pesos: 100,0%</span>
+          <span class="builder-hint" id="custom-frontier-hint"></span>
+        </div>
+
+        <div class="builder-grid" id="custom-builder-grid"></div>
+
+        <div class="table-wrap" style="margin-top:14px">
+          <table class="data-table" id="custom-compare-table">
+            <thead>
+              <tr>
+                <th>Portfólio</th>
+                <th class="num">Ret. Real Líq. a.a.</th>
+                <th class="num">Volatilidade a.a.</th>
+                <th class="num">Índice Sharpe</th>
+                <th class="num">Max Drawdown (Hist.)</th>
+                <th class="num">VaR 95% (m)</th>
+                <th class="num">CVaR 95% (m)</th>
+              </tr>
+            </thead>
+            <tbody id="custom-compare-tbody"></tbody>
+          </table>
         </div>
       </div>
 
@@ -388,6 +455,7 @@
               <option value="conservadora">Conservadora (Mínima Variância)</option>
               <option value="equilibrada" selected>Equilibrada (Máximo Sharpe)</option>
               <option value="arrojada">Arrojada (Crescimento Real)</option>
+              <option value="custom">★ Meu Portfólio Personalizado (Área 2)</option>
             </select>
           </div>
 

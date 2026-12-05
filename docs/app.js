@@ -6,8 +6,11 @@
     data: null,
     regime: "com_imoveis",
     monthsWindow: 120,
+    assetScope: "blocos", // "blocos" (ETFs/Tesouro/CDI/FII/Imovel) ou "todos" (+ ACOES)
+    searchQuery: "",
     area2Port: "equilibrada",
     recipeAmount: 100000,
+    customWeights: {}, // pct 0..100 por id_ativo elegivel
     area3Port: "equilibrada",
     mcInitialCapital: 100000,
     sortCol: "retorno_real_aa",
@@ -416,11 +419,16 @@
     document.getElementById("table-title").textContent =
       `Tabela Comparativa de Métricas Intrínsecas e Complementares — Últimos ${winLabel}`;
 
-    const assets = computeWindowAssetsMetrics(win);
+    const allAssets = computeWindowAssetsMetrics(win);
+    // Gráfico de dispersão exibe Grandes Blocos por padrão (ou todos se o usuário ativou "+ Ações Individuais")
+    const scatterAssets =
+      STATE.assetScope === "todos"
+        ? allAssets
+        : allAssets.filter((a) => a.classe !== "ACOES");
 
     // Scatter Risco x Retorno Real Líquido agrupado por classe
     const byClass = {};
-    assets.forEach((a) => {
+    scatterAssets.forEach((a) => {
       if (!byClass[a.classe]) byClass[a.classe] = [];
       byClass[a.classe].push(a);
     });
@@ -471,11 +479,33 @@
       PLOT_CONFIG
     );
 
-    renderAssetsTable(assets);
+    renderAssetsTable(allAssets);
   }
 
   function renderAssetsTable(assetsInput) {
-    const assets = [...(assetsInput || computeWindowAssetsMetrics(STATE.monthsWindow))];
+    const baseList = [...(assetsInput || computeWindowAssetsMetrics(STATE.monthsWindow))];
+    const q = (STATE.searchQuery || "").trim().toLowerCase();
+
+    let assets;
+    const statusEl = document.getElementById("asset-search-status");
+    if (q.length > 0) {
+      // Busca pesquisa em TODOS os ativos (inclusive ações individuais)
+      assets = baseList.filter(
+        (a) =>
+          a.id_ativo.toLowerCase().includes(q) ||
+          a.nome.toLowerCase().includes(q) ||
+          a.classe.toLowerCase().includes(q)
+      );
+      statusEl.textContent = `Busca ativa: ${assets.length} ativo(s) encontrado(s) (incluindo ações individuais).`;
+    } else if (STATE.assetScope === "blocos") {
+      assets = baseList.filter((a) => a.classe !== "ACOES");
+      const hiddenCount = baseList.length - assets.length;
+      statusEl.textContent = `Exibindo ${assets.length} grandes blocos (${hiddenCount} ações individuais disponíveis na busca).`;
+    } else {
+      assets = baseList;
+      statusEl.textContent = `Exibindo todos os ${assets.length} ativos (blocos + ações individuais).`;
+    }
+
     const col = STATE.sortCol;
     const asc = STATE.sortAsc ? 1 : -1;
 
@@ -494,6 +524,10 @@
     });
 
     const tbody = document.getElementById("assets-tbody");
+    if (!assets.length) {
+      tbody.innerHTML = `<tr><td colspan="17" style="text-align:center;padding:18px;color:#64748b">Nenhum ativo encontrado para "${STATE.searchQuery}".</td></tr>`;
+      return;
+    }
     tbody.innerHTML = assets
       .map((a) => {
         const riskCls =
@@ -521,6 +555,403 @@
           </tr>`;
       })
       .join("");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Construtor Interativo "Monte Seu Portfólio" (Client-Side)
+  // ---------------------------------------------------------------------------
+  function initDefaultCustomWeights() {
+    const reg = getActiveRegimeData();
+    const elig = reg.ativos_elegiveis;
+    const starter = {
+      TESOURO_SELIC: 25,
+      LCI_IPCA_MAIS: 25,
+      IVVB11: 20,
+      BOVA11: 15,
+      XFIX11: 15,
+    };
+    const weights = {};
+    elig.forEach((id) => {
+      weights[id] = starter[id] || 0;
+    });
+    const sum = Object.values(weights).reduce((a, b) => a + b, 0);
+    if (sum <= 0 && elig.length > 0) {
+      const eq = Math.round(100 / elig.length);
+      elig.forEach((id) => (weights[id] = eq));
+    }
+    STATE.customWeights = weights;
+  }
+
+  function ensureCustomWeightsForRegime() {
+    const elig = getActiveRegimeData().ativos_elegiveis;
+    if (!STATE.customWeights || Object.keys(STATE.customWeights).length === 0) {
+      initDefaultCustomWeights();
+      return;
+    }
+    const next = {};
+    let sum = 0;
+    elig.forEach((id) => {
+      const v = Number(STATE.customWeights[id] || 0);
+      next[id] = Number.isFinite(v) && v >= 0 ? v : 0;
+      sum += next[id];
+    });
+    STATE.customWeights = next;
+    if (sum <= 0) initDefaultCustomWeights();
+  }
+
+  function computeCustomPortfolioStats() {
+    const reg = getActiveRegimeData();
+    const elig = reg.ativos_elegiveis;
+    const rawPct = elig.map((id) => Math.max(0, Number(STATE.customWeights[id] || 0)));
+    const rawSum = rawPct.reduce((a, b) => a + b, 0);
+    if (rawSum <= 1e-9) {
+      return { valid: false, rawSum: 0 };
+    }
+    const w = rawPct.map((p) => p / rawSum);
+
+    const muMap = reg.mu_mensal_map || {};
+    const covMat = reg.cov_mensal || [];
+    const muVec = elig.map((id) => Number(muMap[id] || 0));
+
+    // Retorno mensal esperado e volatilidade pela matriz de covariância de 10 anos
+    let muP = 0;
+    for (let i = 0; i < w.length; i++) muP += w[i] * muVec[i];
+
+    let varP = 0;
+    if (covMat.length === w.length) {
+      for (let i = 0; i < w.length; i++) {
+        for (let j = 0; j < w.length; j++) {
+          varP += w[i] * covMat[i][j] * w[j];
+        }
+      }
+    }
+    varP = Math.max(varP, 0);
+    const volPM = Math.sqrt(varP);
+    const volAa = volPM * Math.sqrt(12.0);
+    const retRealAa = Math.pow(1.0 + muP, 12.0) - 1.0;
+    const sharpe = volAa > 1e-12 ? (retRealAa - reg.rf_real_aa) / volAa : 0.0;
+
+    // Max Drawdown, VaR 95% e CVaR 95% reais na janela histórica comum dos ativos com peso > 0
+    const sm = STATE.data.series_mensais;
+    const assetsById = {};
+    STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
+
+    let maxDd = 0;
+    let var95 = 0;
+    let cvar95 = 0;
+    if (sm && sm.datas && sm.datas.length) {
+      const activeIdx = [];
+      for (let i = 0; i < elig.length; i++) {
+        if (w[i] > 1e-6) activeIdx.push(i);
+      }
+      // Pré-calcula retornos mensais reais líquidos dos ativos com peso > 0
+      const realSeriesByPos = {};
+      activeIdx.forEach((pos) => {
+        const aid = elig[pos];
+        const raw = sm.ativos[aid] || [];
+        const ir = Number(assetsById[aid]?.aliquota_ir ?? 0.15);
+        const validVals = [];
+        const validIdx = [];
+        for (let t = 0; t < sm.datas.length; t++) {
+          if (raw[t] !== null && raw[t] !== undefined && Number.isFinite(raw[t])) {
+            validVals.push(raw[t]);
+            validIdx.push(t);
+          }
+        }
+        const netVals = netMonthlySeries(validVals, ir);
+        const fullArr = new Array(sm.datas.length).fill(null);
+        for (let k = 0; k < validIdx.length; k++) {
+          const t = validIdx[k];
+          fullArr[t] = (1.0 + netVals[k]) / (1.0 + sm.ipca[t]) - 1.0;
+        }
+        realSeriesByPos[pos] = fullArr;
+      });
+
+      const portHist = [];
+      for (let t = 0; t < sm.datas.length; t++) {
+        let ok = true;
+        let rPort = 0;
+        for (let k = 0; k < activeIdx.length; k++) {
+          const pos = activeIdx[k];
+          const val = realSeriesByPos[pos][t];
+          if (val === null || val === undefined || !Number.isFinite(val)) {
+            ok = false;
+            break;
+          }
+          rPort += w[pos] * val;
+        }
+        if (ok) portHist.push(rPort);
+      }
+
+      if (portHist.length >= 2) {
+        let wealth = 1.0;
+        let peak = 1.0;
+        for (let i = 0; i < portHist.length; i++) {
+          wealth *= 1.0 + portHist[i];
+          if (wealth > peak) peak = wealth;
+          const dd = wealth / peak - 1.0;
+          if (dd < maxDd) maxDd = dd;
+        }
+        const sorted = portHist.slice().sort((a, b) => a - b);
+        var95 = percentileSorted(sorted, 5);
+        let tSum = 0;
+        let tCnt = 0;
+        for (let i = 0; i < sorted.length; i++) {
+          if (sorted[i] <= var95) {
+            tSum += sorted[i];
+            tCnt++;
+          }
+        }
+        cvar95 = tCnt > 0 ? tSum / tCnt : var95;
+      }
+    }
+
+    // Interpola o retorno da Fronteira Eficiente para o mesmo nível de volatilidade
+    const frontier = reg.fronteira_eficiente || [];
+    let frontierRetAtVol = null;
+    if (frontier.length >= 2) {
+      const sortedF = frontier.slice().sort((a, b) => a.volatilidade_aa - b.volatilidade_aa);
+      if (volAa <= sortedF[0].volatilidade_aa) {
+        frontierRetAtVol = sortedF[0].retorno_real_aa;
+      } else if (volAa >= sortedF[sortedF.length - 1].volatilidade_aa) {
+        frontierRetAtVol = sortedF[sortedF.length - 1].retorno_real_aa;
+      } else {
+        for (let i = 0; i < sortedF.length - 1; i++) {
+          const a = sortedF[i];
+          const b = sortedF[i + 1];
+          if (volAa >= a.volatilidade_aa && volAa <= b.volatilidade_aa) {
+            const span = b.volatilidade_aa - a.volatilidade_aa;
+            const t = span > 1e-12 ? (volAa - a.volatilidade_aa) / span : 0;
+            frontierRetAtVol = a.retorno_real_aa + t * (b.retorno_real_aa - a.retorno_real_aa);
+            break;
+          }
+        }
+      }
+    }
+
+    return {
+      valid: true,
+      rawSum,
+      retorno_real_aa: retRealAa,
+      volatilidade_aa: volAa,
+      sharpe_ratio: sharpe,
+      max_drawdown: maxDd,
+      var_95_mensal: var95,
+      cvar_95_mensal: cvar95,
+      mu_mensal_real: muP,
+      vol_mensal_real: volPM,
+      frontierRetAtVol,
+    };
+  }
+
+  function renderCustomBuilderControls() {
+    ensureCustomWeightsForRegime();
+    const reg = getActiveRegimeData();
+    const assetsById = {};
+    STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
+
+    const grid = document.getElementById("custom-builder-grid");
+    grid.innerHTML = reg.ativos_elegiveis
+      .map((id) => {
+        const meta = assetsById[id] || { nome: id, classe: "" };
+        const pct = Number(STATE.customWeights[id] || 0);
+        return `
+          <div class="builder-item ${pct > 0 ? "active-weight" : ""}" data-builder-card="${id}">
+            <div class="builder-item-top">
+              <div style="min-width:0">
+                <div class="builder-item-name" title="${meta.nome}">${id}</div>
+                <div class="builder-item-sub">${meta.classe.replace(/_/g, " ")}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px">
+                <input type="number" class="builder-pct-input" data-custom-num="${id}" value="${pct}" min="0" max="100" step="1" />
+                <span style="font-size:0.78rem;color:#64748b">%</span>
+              </div>
+            </div>
+            <input type="range" class="range-slider" data-custom-range="${id}" value="${pct}" min="0" max="100" step="1" />
+          </div>`;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-custom-range]").forEach((rng) => {
+      rng.addEventListener("input", () => {
+        const id = rng.dataset.customRange;
+        const val = Math.max(0, Math.min(100, parseFloat(rng.value) || 0));
+        STATE.customWeights[id] = val;
+        const numEl = grid.querySelector(`[data-custom-num="${id}"]`);
+        if (numEl) numEl.value = String(val);
+        const card = grid.querySelector(`[data-builder-card="${id}"]`);
+        if (card) card.classList.toggle("active-weight", val > 0);
+        updateCustomComparisonAndFrontier();
+      });
+    });
+
+    grid.querySelectorAll("[data-custom-num]").forEach((numEl) => {
+      numEl.addEventListener("input", () => {
+        const id = numEl.dataset.customNum;
+        const val = Math.max(0, Math.min(100, parseFloat(numEl.value) || 0));
+        STATE.customWeights[id] = val;
+        const rng = grid.querySelector(`[data-custom-range="${id}"]`);
+        if (rng) rng.value = String(val);
+        const card = grid.querySelector(`[data-builder-card="${id}"]`);
+        if (card) card.classList.toggle("active-weight", val > 0);
+        updateCustomComparisonAndFrontier();
+      });
+    });
+  }
+
+  function renderFrontierChart(customStats) {
+    const reg = getActiveRegimeData();
+    const carteiras = reg.carteiras;
+    const assetsById = {};
+    STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
+
+    const frontier = reg.fronteira_eficiente;
+    const activeAssets10y = reg.ativos_elegiveis.map((id) => assetsById[id]).filter(Boolean);
+
+    const traces = [
+      {
+        type: "scatter",
+        mode: "markers+text",
+        name: "Grandes Blocos (10a)",
+        x: activeAssets10y.map((a) => a.volatilidade_aa * 100),
+        y: activeAssets10y.map((a) => a.retorno_real_aa * 100),
+        text: activeAssets10y.map((a) => a.id_ativo),
+        textposition: "bottom center",
+        textfont: { size: 9, color: "#64748b" },
+        marker: { size: 8, color: "#94a3b8", opacity: 0.78 },
+        hovertemplate: "<b>%{text}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>",
+      },
+      {
+        type: "scatter",
+        mode: "lines",
+        name: "Fronteira Eficiente",
+        x: frontier.map((p) => p.volatilidade_aa * 100),
+        y: frontier.map((p) => p.retorno_real_aa * 100),
+        line: { color: "#1d4ed8", width: 3 },
+        hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira</extra>",
+      },
+    ];
+
+    const portColors = { conservadora: "#059669", equilibrada: "#2563eb", arrojada: "#dc2626" };
+    ["conservadora", "equilibrada", "arrojada"].forEach((k) => {
+      traces.push({
+        type: "scatter",
+        mode: "markers",
+        name: PORT_LABELS[k],
+        x: [carteiras[k].volatilidade_aa * 100],
+        y: [carteiras[k].retorno_real_aa * 100],
+        marker: {
+          symbol: "star",
+          size: STATE.area2Port === k ? 18 : 13,
+          color: portColors[k],
+          line: { width: 1.5, color: "#ffffff" },
+        },
+        hovertemplate: `<b>${PORT_LABELS[k]}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>`,
+      });
+    });
+
+    if (customStats && customStats.valid) {
+      traces.push({
+        type: "scatter",
+        mode: "markers+text",
+        name: "Seu Portfólio",
+        x: [customStats.volatilidade_aa * 100],
+        y: [customStats.retorno_real_aa * 100],
+        text: ["Seu Portfólio"],
+        textposition: "top center",
+        textfont: { size: 10, color: "#6d28d9" },
+        marker: {
+          symbol: "diamond",
+          size: 15,
+          color: "#7c3aed",
+          line: { width: 2, color: "#ffffff" },
+        },
+        hovertemplate:
+          "<b>★ Seu Portfólio</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<br>Sharpe: " +
+          fmtNum(customStats.sharpe_ratio) +
+          "<extra></extra>",
+      });
+    }
+
+    Plotly.newPlot(
+      "chart-frontier",
+      traces,
+      {
+        margin: { l: 56, r: 18, t: 16, b: 58 },
+        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0" },
+        yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
+        legend: { orientation: "h", y: -0.3 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+  }
+
+  function updateCustomComparisonAndFrontier() {
+    const reg = getActiveRegimeData();
+    const carteiras = reg.carteiras;
+    const cs = computeCustomPortfolioStats();
+
+    const badge = document.getElementById("custom-sum-badge");
+    const hint = document.getElementById("custom-frontier-hint");
+    if (!cs.valid) {
+      badge.textContent = "Soma dos pesos: 0,0%";
+      badge.className = "sum-badge sum-warn";
+      hint.textContent = "Adicione percentuais em pelo menos um ativo para simular seu portfólio.";
+    } else {
+      const diff100 = Math.abs(cs.rawSum - 100);
+      badge.textContent =
+        diff100 < 0.05
+          ? "Soma dos pesos: 100,0% ✓"
+          : `Soma atual: ${fmtNum(cs.rawSum, 1)}% (cálculo proporcional automático — clique em Normalizar p/ 100%)`;
+      badge.className = `sum-badge ${diff100 < 0.05 ? "sum-ok" : "sum-warn"}`;
+
+      if (cs.frontierRetAtVol !== null) {
+        const gap = cs.frontierRetAtVol - cs.retorno_real_aa;
+        hint.innerHTML =
+          gap > 0.001
+            ? `Para a mesma volatilidade (<strong>${fmtPct(cs.volatilidade_aa)}</strong>), a Fronteira Eficiente entrega <strong>${fmtPct(cs.frontierRetAtVol)} real a.a.</strong> (diferença de ${fmtPct(gap)} a.a.).`
+            : `Excelente eficiência! Seu portfólio está praticamente colado na Fronteira Eficiente para ${fmtPct(cs.volatilidade_aa)} de volatilidade.`;
+      } else {
+        hint.textContent = "";
+      }
+    }
+
+    const rows = [];
+    if (cs.valid) {
+      rows.push({
+        label: "★ Seu Portfólio Personalizado",
+        cls: "row-custom-highlight",
+        ...cs,
+      });
+    }
+    ["conservadora", "equilibrada", "arrojada"].forEach((k) => {
+      rows.push({ label: PORT_LABELS[k], cls: "", ...carteiras[k] });
+    });
+
+    document.getElementById("custom-compare-tbody").innerHTML = rows
+      .map(
+        (r) => `
+        <tr class="${r.cls}">
+          <td>${r.label}</td>
+          <td class="num ${r.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(r.retorno_real_aa)}</td>
+          <td class="num">${fmtPct(r.volatilidade_aa)}</td>
+          <td class="num">${fmtNum(r.sharpe_ratio)}</td>
+          <td class="num val-neg">${fmtPct(r.max_drawdown)}</td>
+          <td class="num">${fmtPct(r.var_95_mensal)}</td>
+          <td class="num">${fmtPct(r.cvar_95_mensal)}</td>
+        </tr>`
+      )
+      .join("");
+
+    renderFrontierChart(cs);
+
+    // Se o Simulador FIRE estiver usando o Portfólio Personalizado, atualiza também a Área 4!
+    const fireSelect = document.getElementById("fire-portfolio");
+    if (fireSelect && fireSelect.value === "custom") {
+      renderArea4();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -609,62 +1040,9 @@
       )
       .join("");
 
-    // Gráfico Fronteira Eficiente (usando métricas de 10 anos dos ativos elegíveis)
-    const frontier = reg.fronteira_eficiente;
-    const activeAssets10y = reg.ativos_elegiveis.map((id) => assetsById[id]).filter(Boolean);
-
-    const frontierTrace = {
-      type: "scatter",
-      mode: "lines",
-      name: "Fronteira Eficiente",
-      x: frontier.map((p) => p.volatilidade_aa * 100),
-      y: frontier.map((p) => p.retorno_real_aa * 100),
-      line: { color: "#1d4ed8", width: 3 },
-      hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira</extra>",
-    };
-
-    const assetsTrace = {
-      type: "scatter",
-      mode: "markers+text",
-      name: "Ativos Elegíveis (10a)",
-      x: activeAssets10y.map((a) => a.volatilidade_aa * 100),
-      y: activeAssets10y.map((a) => a.retorno_real_aa * 100),
-      text: activeAssets10y.map((a) => a.id_ativo),
-      textposition: "bottom center",
-      textfont: { size: 9, color: "#64748b" },
-      marker: { size: 8, color: "#94a3b8", opacity: 0.78 },
-      hovertemplate: "<b>%{text}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>",
-    };
-
-    const portColors = { conservadora: "#059669", equilibrada: "#2563eb", arrojada: "#dc2626" };
-    const portTraces = ["conservadora", "equilibrada", "arrojada"].map((k) => ({
-      type: "scatter",
-      mode: "markers",
-      name: PORT_LABELS[k],
-      x: [carteiras[k].volatilidade_aa * 100],
-      y: [carteiras[k].retorno_real_aa * 100],
-      marker: {
-        symbol: "star",
-        size: STATE.area2Port === k ? 18 : 13,
-        color: portColors[k],
-        line: { width: 1.5, color: "#ffffff" },
-      },
-      hovertemplate: `<b>${PORT_LABELS[k]}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>`,
-    }));
-
-    Plotly.newPlot(
-      "chart-frontier",
-      [assetsTrace, frontierTrace, ...portTraces],
-      {
-        margin: { l: 56, r: 18, t: 16, b: 56 },
-        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0" },
-        yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
-        legend: { orientation: "h", y: -0.28 },
-        paper_bgcolor: "transparent",
-        plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
-    );
+    // Construtor "Monte Seu Portfólio" + Gráfico Fronteira Eficiente (com losango do usuário)
+    renderCustomBuilderControls();
+    updateCustomComparisonAndFrontier();
 
     // Pesos + Contribuição Percentual de Risco (PCR) + MCR no hover
     document.getElementById("weights-chart-title").textContent =
@@ -1048,7 +1426,13 @@
 
   function renderArea4() {
     const portKey = document.getElementById("fire-portfolio").value;
-    const cart = getActiveRegimeData().carteiras[portKey];
+    let cart;
+    if (portKey === "custom") {
+      const cs = computeCustomPortfolioStats();
+      cart = cs.valid ? cs : getActiveRegimeData().carteiras.equilibrada;
+    } else {
+      cart = getActiveRegimeData().carteiras[portKey];
+    }
 
     let idadeAtual = parseInt(document.getElementById("fire-idade-atual").value, 10) || 35;
     let idadeFire = parseInt(document.getElementById("fire-idade-alvo").value, 10) || 55;
@@ -1298,6 +1682,62 @@
         syncMiniTabs("months-presets", m, "months");
         renderArea1();
       });
+    });
+
+    // Busca e escopo (Grandes Blocos vs. Todos) na Tabela Área 1
+    document.getElementById("asset-search-input").addEventListener("input", (e) => {
+      STATE.searchQuery = e.target.value || "";
+      renderAssetsTable();
+    });
+
+    document.querySelectorAll("#asset-scope-tabs .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.assetScope = btn.dataset.scope;
+        syncMiniTabs("asset-scope-tabs", STATE.assetScope, "scope");
+        renderArea1();
+      });
+    });
+
+    // Botões do Construtor "Monte Seu Portfólio"
+    document.querySelectorAll("[data-copy-port]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.copyPort;
+        const reg = getActiveRegimeData();
+        const weights = reg.carteiras[key].pesos;
+        const next = {};
+        reg.ativos_elegiveis.forEach((id) => {
+          next[id] = Math.round((weights[id] || 0) * 1000) / 10;
+        });
+        STATE.customWeights = next;
+        renderCustomBuilderControls();
+        updateCustomComparisonAndFrontier();
+      });
+    });
+
+    document.getElementById("btn-normalize-custom").addEventListener("click", () => {
+      const elig = getActiveRegimeData().ativos_elegiveis;
+      const sum = elig.reduce((acc, id) => acc + Math.max(0, Number(STATE.customWeights[id] || 0)), 0);
+      if (sum > 0) {
+        let running = 0;
+        elig.forEach((id, idx) => {
+          if (idx === elig.length - 1) {
+            STATE.customWeights[id] = Math.max(0, Math.round((100 - running) * 10) / 10);
+          } else {
+            const norm = Math.round((Math.max(0, Number(STATE.customWeights[id] || 0)) / sum) * 1000) / 10;
+            STATE.customWeights[id] = norm;
+            running += norm;
+          }
+        });
+        renderCustomBuilderControls();
+        updateCustomComparisonAndFrontier();
+      }
+    });
+
+    document.getElementById("btn-zero-custom").addEventListener("click", () => {
+      const elig = getActiveRegimeData().ativos_elegiveis;
+      elig.forEach((id) => (STATE.customWeights[id] = 0));
+      renderCustomBuilderControls();
+      updateCustomComparisonAndFrontier();
     });
 
     // Ordenação Tabela Área 1

@@ -83,9 +83,13 @@ def build_web_payload(
     regimes_payload: dict[str, Any] = {}
     for regime in ("com_imoveis", "sem_imoveis"):
         reg = opt_results[regime]
+        cov_mat = reg.get("cov_mensal_matrix")
+        mu_map = reg.get("mu_mensal_map")
         regimes_payload[regime] = {
             "ativos_elegiveis": reg["ativos_elegiveis"],
             "rf_real_aa": float(reg["rf_real_aa"]),
+            "mu_mensal_map": {k: float(v) for k, v in mu_map.items()} if mu_map else {},
+            "cov_mensal": cov_mat.tolist() if cov_mat is not None else [],
             "carteiras": reg["carteiras"],
             "fronteira_eficiente": reg["fronteira_eficiente"],
             "matriz_correlacao": reg["matriz_correlacao"],

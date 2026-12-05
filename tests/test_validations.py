@@ -126,9 +126,15 @@ def test_exported_artifacts_valid_json_and_csv():
         reg = payload["regimes"][regime]
         assert set(reg["carteiras"].keys()) == {"conservadora", "equilibrada", "arrojada"}
         assert set(reg["monte_carlo"].keys()) == {"conservadora", "equilibrada", "arrojada"}
+        assert "mu_mensal_map" in reg and len(reg["mu_mensal_map"]) == len(reg["ativos_elegiveis"])
+        assert "cov_mensal" in reg and len(reg["cov_mensal"]) == len(reg["ativos_elegiveis"])
+        ativos_classe = {a["id_ativo"]: a["classe"] for a in payload["ativos"]}
         for nome_cart, cart in reg["carteiras"].items():
             pesos = cart["pesos"]
             assert abs(sum(pesos.values()) - 1.0) < 1e-6
             assert all(w >= 0.0 for w in pesos.values())
+            for aid, w_val in pesos.items():
+                if ativos_classe.get(aid) == "ACOES":
+                    assert w_val == 0.0
             if regime == "sem_imoveis":
                 assert pesos.get("IMOVEL_RESIDENCIAL", 0.0) == 0.0
