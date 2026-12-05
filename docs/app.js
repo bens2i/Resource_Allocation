@@ -355,8 +355,9 @@
   function renderMacroCards() {
     const m = STATE.data.macro;
     const meta = STATE.data.metadata;
+    const jAnos = meta.janela_anos || 20;
     document.getElementById("meta-subtitle").textContent =
-      `Base histórica de ${meta.janela_anos} anos (${fmtDateBR(meta.data_inicio_macro)} a ${fmtDateBR(meta.data_fim_macro)} • ${meta.meses_macro} meses) • Última atualização: ${fmtDateBR(meta.atualizado_em)}`;
+      `Base histórica de até ${jAnos} anos (${fmtDateBR(meta.data_inicio_macro)} a ${fmtDateBR(meta.data_fim_macro)} • ${meta.meses_macro} meses) • Última atualização: ${fmtDateBR(meta.atualizado_em)}`;
 
     const selicAtual = m.selic_atual_aa ?? m.selic_12m;
     const cdiAtual = m.cdi_atual_aa ?? m.cdi_12m;
@@ -365,8 +366,8 @@
     const ptaxRef = m.ptax_data_ref ? `Ref. ${fmtDateBR(m.ptax_data_ref)}` : "Último pregão";
 
     const cards = [
-      { label: "IPCA (12m)", val: fmtPct(m.ipca_12m), sub: `Média 10a: ${fmtPct(m.ipca_aa)} a.a.` },
-      { label: "IGP-M (12m)", val: fmtPct(m.igpm_12m), sub: `Média 10a: ${fmtPct(m.igpm_aa)} a.a.` },
+      { label: "IPCA (12m)", val: fmtPct(m.ipca_12m), sub: `Média ${jAnos}a: ${fmtPct(m.ipca_aa)} a.a.` },
+      { label: "IGP-M (12m)", val: fmtPct(m.igpm_12m), sub: `Média ${jAnos}a: ${fmtPct(m.igpm_aa)} a.a.` },
       {
         label: "Selic Over Atual (a.a.)",
         val: fmtPct(selicAtual),
@@ -700,7 +701,7 @@
     const imabAsset = STATE.data.ativos.find((a) => a.id_ativo === "IMAB11");
     const imabNoteEl = document.getElementById("imab-method-note");
     if (imabAsset && imabAsset.nota_metodologica) {
-      imabNoteEl.innerHTML = `<strong>ℹ️ Nota sobre o IMAB11 (10 anos):</strong> ${imabAsset.nota_metodologica}`;
+      imabNoteEl.innerHTML = `<strong>ℹ️ Nota sobre o IMAB11 (Histórico Completo):</strong> ${imabAsset.nota_metodologica}`;
       imabNoteEl.classList.remove("hidden");
     } else {
       imabNoteEl.classList.add("hidden");
@@ -821,7 +822,7 @@
         const extraSub = a.taxa_hoje
           ? `${a.id_ativo} • <span style="color:#059669;font-weight:600">Hoje: ${a.taxa_hoje}</span>`
           : a.id_ativo === "IMAB11" && a.nota_metodologica
-            ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO (2016–2019)</span>`
+            ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO (2006–2019)</span>`
             : a.id_ativo;
         return `
           <tr>
@@ -1102,7 +1103,7 @@
       {
         type: "scatter",
         mode: "markers+text",
-        name: "Grandes Blocos (10a)",
+        name: "Grandes Blocos (Hist. Completo)",
         x: activeAssets10y.map((a) => a.volatilidade_aa * 100),
         y: activeAssets10y.map((a) => a.retorno_real_aa * 100),
         text: activeAssets10y.map((a) => a.id_ativo),

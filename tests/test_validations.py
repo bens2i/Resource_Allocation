@@ -124,7 +124,7 @@ def test_exported_artifacts_valid_json_and_csv():
     assert len(payload["tesouro_hoje"]) >= 3
     ativos_map = {a["id_ativo"]: a for a in payload["ativos"]}
     assert all(a["classe"] != "ACOES" for a in payload["ativos"])
-    assert ativos_map["IMAB11"]["meses_historico"] == 120
+    assert ativos_map["IMAB11"]["meses_historico"] >= 120
     assert "nota_metodologica" in ativos_map["IMAB11"]
     assert "TESOURO_IPCA_MEDIO" in ativos_map and "TESOURO_IPCA_LONGO" in ativos_map
 

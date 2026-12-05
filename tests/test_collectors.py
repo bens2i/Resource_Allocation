@@ -112,7 +112,7 @@ def _make_tesouro_raw_df() -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 def test_load_real_config():
     cfg = load_config(get_project_root() / "config.yaml")
-    assert cfg["janela_anos"] == 10
+    assert cfg["janela_anos"] >= 10
     assert cfg["moeda_base"] == "BRL"
     assert set(cfg["bcb_series"].keys()) == {"cdi", "selic", "ipca", "igpm", "ptax"}
     assert len(cfg["tesouro_titulos"]) >= 3

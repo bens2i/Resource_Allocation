@@ -1,4 +1,4 @@
-janela_anos: 10
+janela_anos: 20
 moeda_base: "BRL"
 cache_validade_horas: 24
 monte_carlo:

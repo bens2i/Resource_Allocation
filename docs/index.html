@@ -41,6 +41,10 @@
   </header>
 
   <main class="container main-content">
+    <div class="disclaimer-banner" role="note">
+      <strong>⚠️ Aviso Importante — Caráter Exclusivamente Educacional:</strong>
+      Este dashboard é uma ferramenta estatística e educativa de livre consulta. Os dados históricos, métricas de risco, carteiras da fronteira eficiente e simulações FIRE apresentados <strong>não constituem recomendação de investimento</strong>, consultoria financeira personalizada ou oferta de compra/venda de ativos. Rentabilidade passada não garante resultados futuros.
+    </div>
     <div id="load-error" class="alert-error hidden"></div>
 
     <!-- ÁREA 1: PANORAMA MACRO E ATIVOS -->
@@ -69,25 +73,26 @@
             <label class="control-label" for="months-slider">
               Janela de Análise Histórica (Gráfico de Dispersão e Tabela Comparativa)
             </label>
-            <span class="window-pill" id="months-window-label">120 meses (10 anos)</span>
+            <span class="window-pill" id="months-window-label">240 meses (20 anos)</span>
           </div>
-          <input type="range" id="months-slider" class="range-slider" min="12" max="120" step="1" value="120" />
+          <input type="range" id="months-slider" class="range-slider" min="12" max="240" step="1" value="240" />
           <div class="range-marks">
             <span>12m (1 ano)</span>
-            <span>36m (3 anos)</span>
             <span>60m (5 anos)</span>
-            <span>96m (8 anos)</span>
             <span>120m (10 anos)</span>
+            <span>180m (15 anos)</span>
+            <span>240m (20 anos / Máx)</span>
           </div>
         </div>
         <div class="toolbar-group">
           <span class="control-label">Atalhos de Período</span>
           <div class="mini-tabs" id="months-presets">
             <button type="button" class="mini-tab" data-months="12">12m</button>
-            <button type="button" class="mini-tab" data-months="24">24m</button>
-            <button type="button" class="mini-tab" data-months="36">36m</button>
-            <button type="button" class="mini-tab" data-months="60">60m</button>
-            <button type="button" class="mini-tab active" data-months="120">120m (10 anos)</button>
+            <button type="button" class="mini-tab" data-months="36">36m (3a)</button>
+            <button type="button" class="mini-tab" data-months="60">60m (5a)</button>
+            <button type="button" class="mini-tab" data-months="120">120m (10a)</button>
+            <button type="button" class="mini-tab" data-months="180">180m (15a)</button>
+            <button type="button" class="mini-tab active" data-months="240">240m (20a)</button>
           </div>
         </div>
       </div>
@@ -95,9 +100,9 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 id="scatter-title">Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a. — Período de 10 anos (120 meses)</h3>
+            <h3 id="scatter-title">Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a. — Histórico Completo (20 anos)</h3>
             <p class="card-desc" id="scatter-subtitle">
-              Métricas calculadas sobre o histórico de 10 anos (até 120 meses por ativo), descontando IR efetivo e inflação (IPCA, Equação de Fisher).
+              Métricas calculadas sobre todo o histórico disponível (até 240 meses / 20 anos por ativo), descontando IR efetivo e inflação (IPCA, Equação de Fisher).
             </p>
           </div>
         </div>
@@ -191,7 +196,7 @@
       <div class="section-header">
         <div>
           <span class="section-tag">Área 2</span>
-          <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente (Base 10 Anos)</h2>
+          <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente (Histórico Completo — até 20 Anos)</h2>
         </div>
         <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
       </div>
@@ -280,7 +285,7 @@
                 <th class="num">Peso (%)</th>
                 <th class="num" id="recipe-brl-col">Valor (p/ R$ 100.000)</th>
                 <th class="num" title="Fração do risco total da carteira explicada por este ativo">Contrib. ao Risco (PCR)</th>
-                <th class="num" title="Retorno real líquido histórico de 10 anos do ativo">Ret. Real 10a</th>
+                <th class="num" title="Retorno real líquido histórico completo do ativo">Ret. Real (Hist.)</th>
               </tr>
             </thead>
             <tbody id="recipe-tbody"></tbody>
@@ -361,7 +366,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — até 10 anos)</h3>
+            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — Histórico Completo até 20 anos)</h3>
             <p class="card-desc">Mede se dois investimentos costumam subir e cair juntos ou em direções diferentes.</p>
           </div>
         </div>
@@ -370,6 +375,44 @@
           Valores perto de <strong>0,00 (branco)</strong> indicam movimentos independentes. Valores <strong>negativos (azul)</strong> são os melhores diversificadores: quando um cai, o outro costuma segurar ou subir.
         </div>
         <div id="chart-corr" class="chart-box chart-lg"></div>
+      </div>
+
+      <!-- Seção Educativa de Rebalanceamento e Ciclo de Juros -->
+      <div class="card rebalance-card">
+        <div class="card-header">
+          <div>
+            <h3>🔄 Rebalanceamento, Momento de Entrada &amp; Ciclo de Juros</h3>
+            <p class="card-desc">
+              Montar o portfólio é apenas o primeiro passo — entenda por que a manutenção disciplinada dos pesos importa mais do que tentar acertar o dia exato de queda da Selic.
+            </p>
+          </div>
+        </div>
+        <div class="rebalance-grid">
+          <div class="edu-card">
+            <h4>1. Alocação Estratégica vs. Tática</h4>
+            <div class="edu-work">Atravessando ciclos de alta e queda de juros</div>
+            <p>
+              Quando os juros estão altos, o carrego da Renda Fixa (Selic e IPCA+) é atrativo, mas esperar a Selic cair para migrar para Prefixado, IPCA+ longo ou Bolsa costuma falhar: o mercado precifica o corte <em>antes</em> de ele acontecer (risco de reinvestimento). Por isso, defina uma <strong>Alocação Estratégica</strong> que funcione em qualquer ciclo e, se quiser aproveitar o momento atual, use apenas uma <strong>banda tática moderada</strong> (±5% a ±10%) sem zerar sua proteção de longo prazo.
+            </p>
+          </div>
+          <div class="edu-card">
+            <h4>2. Por que Rebalancear é Obrigatório</h4>
+            <div class="edu-work">Controle de risco + "vender caro e comprar barato"</div>
+            <p>
+              Sem rebalanceamento, um ciclo forte de bolsa ou dólar transforma uma carteira 50/50 em 75/25 — elevando silenciosamente o seu risco exatamente no topo do mercado. Voltar periodicamente aos pesos-alvo força automaticamente a disciplina de <strong>realizar parte do lucro no que subiu muito</strong> e <strong>recomprar o que ficou barato</strong>, sem depender de emoção ou previsões.
+            </p>
+          </div>
+          <div class="edu-card">
+            <h4>3. Como Rebalancear Pagando Menos IR</h4>
+            <div class="edu-work">Aportes mensais, calendário e bandas</div>
+            <p>
+              Na fase de acumulação, a forma mais eficiente de rebalancear é direcionar os <strong>novos aportes mensais</strong> para os blocos que ficaram abaixo do percentual-alvo — assim você reequilibra a carteira com <strong>zero venda e zero Imposto de Renda</strong>. Em carteiras grandes ou no usufruto, revise por <strong>calendário</strong> (semestral/anual) ou por <strong>bandas</strong> (ex.: só movimenta quando um bloco desviar mais de ±5 p.p. da meta).
+            </p>
+          </div>
+        </div>
+        <p class="rebalance-disclaimer">
+          <em>Lembrete: todos os modelos, pesos e exemplos acima têm finalidade estritamente educacional e não configuram recomendação individual de investimento.</em>
+        </p>
       </div>
     </section>
 
