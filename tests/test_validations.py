@@ -133,6 +133,13 @@ def test_exported_artifacts_valid_json_and_csv():
         reg = payload["regimes"][regime]
         assert set(reg["carteiras"].keys()) == {"conservadora", "equilibrada", "arrojada"}
         assert set(reg["monte_carlo"].keys()) == {"conservadora", "equilibrada", "arrojada"}
+        assert set(reg["otimizacoes_por_indice"].keys()) == {
+            "omega",
+            "sharpe",
+            "sortino",
+            "treynor",
+            "modigliani",
+        }
         assert reg.get("otimo_irrestrito_sharpe") is not None
         assert "mu_mensal_map" in reg and len(reg["mu_mensal_map"]) == len(reg["ativos_elegiveis"])
         assert "cov_mensal" in reg and len(reg["cov_mensal"]) == len(reg["ativos_elegiveis"])

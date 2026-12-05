@@ -103,6 +103,7 @@ def build_web_payload(
             "mu_mensal_map": {k: float(v) for k, v in mu_map.items()} if mu_map else {},
             "cov_mensal": cov_mat.tolist() if cov_mat is not None else [],
             "carteiras": reg["carteiras"],
+            "otimizacoes_por_indice": reg.get("otimizacoes_por_indice", {}),
             "fronteira_eficiente": reg["fronteira_eficiente"],
             "fronteira_teorica": reg.get("fronteira_teorica", []),
             "matriz_correlacao": reg["matriz_correlacao"],

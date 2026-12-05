@@ -1031,6 +1031,39 @@ body {
   .edu-dl-grid { grid-template-columns: 1fr; }
 }
 
+/* Seletor de Índice de Otimização (Área 2) */
+.index-selector-card {
+  border-left: 4px solid #7c3aed;
+  background: #fcfaff;
+}
+
+.index-selector-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.index-tabs {
+  flex-wrap: wrap;
+}
+
+.index-tabs .mini-tab.active {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+.index-when-box {
+  margin-top: 10px;
+  padding: 9px 13px;
+  font-size: 0.82rem;
+  color: #3b0764;
+  background: #f5f3ff;
+  border: 1px solid #e9d5ff;
+  border-radius: 8px;
+}
+
 .guide-list {
   margin: 6px 0 0;
   padding-left: 18px;

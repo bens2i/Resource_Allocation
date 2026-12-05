@@ -36,7 +36,7 @@
         <a href="#area-2">2. Alocação Ótima</a>
         <a href="#area-3">3. Monte Carlo</a>
         <a href="#area-4">4. Simulador FIRE</a>
-        <a href="educacional.html" target="_blank" rel="noopener" class="nav-edu-pill">📚 Guia Educacional (Entenda Tudo)</a>
+        <a href="educacional.html" class="nav-edu-pill">📚 Guia Educacional (Entenda Tudo)</a>
       </div>
     </nav>
   </header>
@@ -45,7 +45,7 @@
     <div class="disclaimer-banner" role="note">
       <strong>⚠️ Aviso Educacional:</strong>
       Este dashboard tem caráter estritamente <strong>educativo e estatístico</strong> — não constitui recomendação de investimento, consultoria financeira ou oferta de ativos. Rentabilidade passada não garante resultados futuros.
-      <a href="educacional.html" target="_blank" rel="noopener" class="inline-edu-link">Novo por aqui? Abra o Guia Educacional →</a>
+      <a href="educacional.html" class="inline-edu-link">Novo por aqui? Abra o Guia Educacional →</a>
     </div>
     <div id="load-error" class="alert-error hidden"></div>
 
@@ -57,7 +57,7 @@
           <h2>Panorama Macroeconômico e Risco × Retorno dos Ativos</h2>
         </div>
         <div class="header-actions-inline">
-          <a href="educacional.html#macro" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender Macro &amp; Métricas →</a>
+          <a href="educacional.html#macro" class="edu-link-pill">📖 Entender Macro &amp; Métricas →</a>
           <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
         </div>
       </div>
@@ -101,7 +101,7 @@
             <h3 id="scatter-title">Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a. — Histórico Completo (20 anos)</h3>
             <p class="card-desc" id="scatter-subtitle">Métricas líquidas de IR e deflacionadas pelo IPCA (Equação de Fisher).</p>
           </div>
-          <a href="educacional.html#metricas" target="_blank" rel="noopener" class="edu-link-sm">📖 Como ler?</a>
+          <a href="educacional.html#metricas" class="edu-link-sm">📖 Como ler?</a>
         </div>
         <div id="chart-scatter" class="chart-box chart-md"></div>
       </div>
@@ -113,8 +113,8 @@
             <p class="card-desc">Clique nos cabeçalhos para ordenar. Destaque para <strong>Omega (Ω)</strong>, acompanhado por Sharpe, Sortino, Treynor e Modigliani (M²).</p>
           </div>
           <div class="header-actions-inline">
-            <a href="educacional.html#indices-eficiencia" target="_blank" rel="noopener" class="edu-link-sm">📖 Omega, Sharpe, Sortino, Treynor e M²</a>
-            <a href="educacional.html#metricas" target="_blank" rel="noopener" class="edu-link-sm">📖 Glossário de Colunas</a>
+            <a href="educacional.html#indices-eficiencia" class="edu-link-sm">📖 Omega, Sharpe, Sortino, Treynor e M²</a>
+            <a href="educacional.html#metricas" class="edu-link-sm">📖 Glossário de Colunas</a>
           </div>
         </div>
         <div class="table-search-bar">
@@ -175,10 +175,30 @@
           <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente</h2>
         </div>
         <div class="header-actions-inline">
-          <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-pill">📖 Perfis &amp; Fronteira →</a>
-          <a href="educacional.html#credito-privado" target="_blank" rel="noopener" class="edu-link-pill">📖 Teto 20% RF Privada →</a>
-          <a href="educacional.html#rebalanceamento" target="_blank" rel="noopener" class="edu-link-pill">📖 Rebalanceamento →</a>
+          <a href="educacional.html#fronteira-perfis" class="edu-link-pill">📖 Perfis &amp; Fronteira →</a>
+          <a href="educacional.html#credito-privado" class="edu-link-pill">📖 Teto 20% RF Privada →</a>
+          <a href="educacional.html#rebalanceamento" class="edu-link-pill">📖 Rebalanceamento →</a>
           <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
+      </div>
+
+      <!-- Seletor do Índice de Otimização (Omega, Sharpe, Sortino, Treynor, Modigliani M²) -->
+      <div class="card index-selector-card">
+        <div class="index-selector-top">
+          <div>
+            <span class="control-label">Critério Matemático de Otimização do Portfólio</span>
+            <div class="mini-tabs index-tabs" id="opt-index-tabs">
+              <button type="button" class="mini-tab active" data-opt-index="omega">⭐ Omega (Ω)</button>
+              <button type="button" class="mini-tab" data-opt-index="sharpe">Sharpe</button>
+              <button type="button" class="mini-tab" data-opt-index="sortino">Sortino</button>
+              <button type="button" class="mini-tab" data-opt-index="treynor">Treynor</button>
+              <button type="button" class="mini-tab" data-opt-index="modigliani">Modigliani (M²)</button>
+            </div>
+          </div>
+          <a href="educacional.html#indices-eficiencia" class="edu-link-sm">📖 Comparar os 5 índices →</a>
+        </div>
+        <div class="index-when-box" id="opt-index-when">
+          Carregando explicação do índice selecionado...
         </div>
       </div>
 
@@ -223,7 +243,7 @@
         <div class="card-header">
           <div>
             <h3 id="recipe-title">Como Montar Esta Carteira na Prática — Equilibrada (Vol-Alvo 6,5%)</h3>
-            <p class="card-desc">Distribuição exata dos blocos, valor em R$ e contribuição ao risco. <a href="educacional.html#rebalanceamento" target="_blank" rel="noopener" class="inline-edu-link">Como rebalancear sem pagar IR →</a></p>
+            <p class="card-desc">Distribuição exata dos blocos, valor em R$ e contribuição ao risco. <a href="educacional.html#rebalanceamento" class="inline-edu-link">Como rebalancear sem pagar IR →</a></p>
           </div>
           <div class="recipe-controls">
             <div class="mini-tabs" id="area2-portfolio-tabs">
@@ -264,7 +284,7 @@
               <h3>Fronteira Eficiente (Prática c/ Teto 20% RF Privada vs. Teórica)</h3>
               <p class="card-desc">As 3 estrelas ficam sobre a linha azul (Fronteira Prática); a linha tracejada mostra a fronteira teórica irrestrita.</p>
             </div>
-            <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 Entender</a>
+            <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 Entender</a>
           </div>
           <div id="chart-frontier" class="chart-box chart-md"></div>
         </div>
@@ -275,7 +295,7 @@
               <h3 id="weights-chart-title">Pesos × Contribuição ao Risco (PCR / MCR)</h3>
               <p class="card-desc">Peso de capital alocado (azul) vs. fatia do risco total gerada pelo ativo (amarelo).</p>
             </div>
-            <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 O que é PCR?</a>
+            <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 O que é PCR?</a>
           </div>
           <div id="chart-weights" class="chart-box chart-md"></div>
         </div>
@@ -330,7 +350,7 @@
             <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — até 20 anos)</h3>
             <p class="card-desc">Correlações baixas ou negativas (azul) aumentam o ganho de diversificação.</p>
           </div>
-          <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 Como ler?</a>
+          <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 Como ler?</a>
         </div>
         <div id="chart-corr" class="chart-box chart-lg"></div>
       </div>
@@ -344,7 +364,7 @@
           <h2>Projeção Futura (Monte Carlo) &amp; Risco de Retorno Negativo</h2>
         </div>
         <div class="header-actions-inline">
-          <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender Monte Carlo →</a>
+          <a href="educacional.html#monte-carlo" class="edu-link-pill">📖 Entender Monte Carlo →</a>
           <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
         </div>
       </div>
@@ -371,7 +391,7 @@
               <h3>Cone de Monte Carlo (Valores Reais — P10 a P90)</h3>
               <p class="card-desc">2.000 cenários futuros correlacionados (Cholesky) em poder de compra constante.</p>
             </div>
-            <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-sm">📖 Percentis</a>
+            <a href="educacional.html#monte-carlo" class="edu-link-sm">📖 Percentis</a>
           </div>
           <div id="chart-mc-cone" class="chart-box chart-md"></div>
         </div>
@@ -382,7 +402,7 @@
               <h3>Probabilidade de Retorno Real Negativo por Ano</h3>
               <p class="card-desc">Chance de terminar cada ano abaixo da inflação (risco de curto prazo vs. longo prazo).</p>
             </div>
-            <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-sm">📖 Entender</a>
+            <a href="educacional.html#monte-carlo" class="edu-link-sm">📖 Entender</a>
           </div>
           <div id="chart-mc-neg" class="chart-box chart-md"></div>
         </div>
@@ -422,7 +442,7 @@
           <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida</h2>
         </div>
         <div class="header-actions-inline">
-          <a href="educacional.html#fire-ciclo-vida" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender FIRE, SWR &amp; Ciclo de Vida →</a>
+          <a href="educacional.html#fire-ciclo-vida" class="edu-link-pill">📖 Entender FIRE, SWR &amp; Ciclo de Vida →</a>
           <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
         </div>
       </div>
@@ -510,7 +530,7 @@
                 <h3>Evolução do Patrimônio Real (P10, P50, P90) &amp; Curva de Gasto Mensal por Idade</h3>
                 <p class="card-desc">Eixo superior: patrimônio real. Eixo inferior: curva de gasto mensal real comparada ao gasto fixo.</p>
               </div>
-              <a href="educacional.html#fire-ciclo-vida" target="_blank" rel="noopener" class="edu-link-sm">📖 Embasamento Empírico (Modigliani, Blanchett, POF)</a>
+              <a href="educacional.html#fire-ciclo-vida" class="edu-link-sm">📖 Embasamento Empírico (Modigliani, Blanchett, POF)</a>
             </div>
             <div id="chart-fire-sync" class="chart-box chart-xl"></div>
           </div>
@@ -522,7 +542,7 @@
   <footer class="footer">
     <div class="container footer-inner">
       <span>Dashboard Público de Alocação de Capital, Risco &amp; FIRE • Fontes: BCB SGS, Tesouro Transparente, Yahoo Finance e Ativos Manuais.</span>
-      <span>Conteúdo exclusivamente educacional — não constitui recomendação de investimento. <a href="educacional.html" target="_blank" rel="noopener" style="color:var(--primary);font-weight:700">Abrir Guia Educacional →</a></span>
+      <span>Conteúdo exclusivamente educacional — não constitui recomendação de investimento. <a href="educacional.html" style="color:var(--primary);font-weight:700">Abrir Guia Educacional →</a></span>
     </div>
   </footer>
 </body>

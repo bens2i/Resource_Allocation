@@ -284,10 +284,179 @@ def _compute_portfolio_stats(
 PRIVATE_CREDIT_CAP: float = 0.20  # Teto máximo total para Crédito Privado (CDB/LCI/LCA)
 
 TARGET_VOL_PROFILES: dict[str, dict[str, float]] = {
-    "conservadora": {"target_vol": 0.025, "max_single": 0.65},
-    "equilibrada": {"target_vol": 0.065, "max_single": 0.45},
-    "arrojada": {"target_vol": 0.125, "max_single": 0.65},
+    "conservadora": {"min_vol": 0.0, "target_vol": 0.025, "max_single": 0.65},
+    "equilibrada": {"min_vol": 0.048, "target_vol": 0.068, "max_single": 0.45},
+    "arrojada": {"min_vol": 0.095, "target_vol": 0.130, "max_single": 0.65},
 }
+
+OPTIMIZATION_CRITERIA_META: dict[str, dict[str, str]] = {
+    "omega": {
+        "titulo": "Índice Omega (Ω)",
+        "quando_usar": "Melhor critério geral: considera toda a distribuição real de retornos (assimetria e quedas extremas de crise), sem assumir curva normal simétrica. Ideal para evitar ativos com 'caudas pesadas' de prejuízo.",
+    },
+    "sharpe": {
+        "titulo": "Índice de Sharpe",
+        "quando_usar": "Clássico de Markowitz: maximiza o retorno acima do CDI por unidade de volatilidade total. Ótimo para comparações padronizadas quando a oscilação simétrica resume bem o risco.",
+    },
+    "sortino": {
+        "titulo": "Índice de Sortino",
+        "quando_usar": "Foco exclusivo em risco de queda: não penaliza fortes altas (volatilidade boa), punindo apenas meses abaixo do CDI. Ideal para quem tolera oscilações positivas em busca de upside assimétrico.",
+    },
+    "treynor": {
+        "titulo": "Índice de Treynor",
+        "quando_usar": "Foco em risco sistêmico de bolsa (Beta vs. Ibovespa): privilegia ativos que entregam retorno real com baixa dependência do ciclo da bolsa brasileira (forte diversificação macro/cambial).",
+    },
+    "modigliani": {
+        "titulo": "Medida de Modigliani (M²)",
+        "quando_usar": "Expressa o Sharpe diretamente em % ao ano ajustado à volatilidade do Ibovespa. Matematicamente possui o mesmo ótimo do Sharpe (transformação linear positiva), facilitando a leitura direta contra a bolsa.",
+    },
+}
+
+
+def _solve_banded_criterion(
+    criterion: str,
+    mu_ann: np.ndarray,
+    cov_ann: np.ndarray,
+    rf_real_aa: float,
+    real_returns_aligned_sub: pd.DataFrame,
+    cdi_real_m: pd.Series,
+    beta_vec: np.ndarray,
+    min_vol: float,
+    max_vol: float,
+    private_credit_idx: list[int],
+    private_credit_cap: float = PRIVATE_CREDIT_CAP,
+    max_single_weight: float = 0.60,
+) -> np.ndarray:
+    """Otimiza pesos para um critério (omega, sharpe, sortino, treynor, modigliani) numa faixa de vol."""
+    n = len(mu_ann)
+    cap = max(max_single_weight, 1.0 / n + 1e-6)
+    reg_cov = cov_ann + np.eye(n) * 1e-9
+    bounds = [(0.0, cap)] * n
+
+    non_priv_count = n - len(private_credit_idx)
+    apply_priv_cap = (
+        len(private_credit_idx) > 0
+        and non_priv_count >= 1
+        and (non_priv_count * cap + private_credit_cap >= 1.0 - 1e-6)
+    )
+
+    R_mat = real_returns_aligned_sub.to_numpy(dtype=float)
+    cdi_arr = cdi_real_m.to_numpy(dtype=float)
+
+    def _port_vol(w: np.ndarray) -> float:
+        return float(np.sqrt(max(w @ reg_cov @ w, 0.0)))
+
+    # Verifica limites factíveis de volatilidade
+    base_constraints: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
+    if apply_priv_cap:
+        base_constraints.append(
+            {
+                "type": "ineq",
+                "fun": lambda w: private_credit_cap - float(np.sum(w[private_credit_idx])),
+            }
+        )
+
+    res_mv = minimize(
+        lambda w: float(w @ reg_cov @ w),
+        np.ones(n, dtype=float) / n,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=base_constraints,
+        options={"ftol": 1e-12, "maxiter": 400},
+    )
+    x_mv = _clean_weights(res_mv.x) if res_mv.success and np.isfinite(res_mv.x).all() else np.ones(n) / n
+    mv_vol = _port_vol(x_mv)
+
+    # Ponto de retorno máximo sob teto de vol
+    x_anchor_maxret = _solve_target_volatility(
+        mu_ann=mu_ann,
+        cov_ann=cov_ann,
+        target_vol=max_vol,
+        private_credit_idx=private_credit_idx,
+        private_credit_cap=private_credit_cap,
+        max_single_weight=max_single_weight,
+    )
+    max_feasible_vol = _port_vol(x_anchor_maxret)
+    eff_min_vol = min(min_vol, max_feasible_vol * 0.92) if min_vol > mv_vol else 0.0
+
+    constraints = list(base_constraints) + [
+        {"type": "ineq", "fun": lambda w: (max_vol**2) - float(w @ reg_cov @ w)},
+    ]
+    if eff_min_vol > 1e-4:
+        constraints.append(
+            {"type": "ineq", "fun": lambda w: float(w @ reg_cov @ w) - (eff_min_vol**2)}
+        )
+
+    def objective(w: np.ndarray) -> float:
+        ret = float(np.dot(w, mu_ann))
+        vol = max(_port_vol(w), 1e-6)
+        if criterion in ("sharpe", "modigliani"):
+            return -((ret - rf_real_aa) / vol)
+        if criterion == "omega":
+            # Smooth Omega sobre retornos mensais reais históricos vs CDI real mensal
+            # Combina Omega empírico + pequeno prêmio de retorno de longo prazo (20a) para desempate
+            diff = (R_mat @ w) - cdi_arr
+            eps = 1e-4
+            gains = float(np.sum(0.5 * (diff + np.sqrt(diff * diff + eps * eps))))
+            losses = float(np.sum(0.5 * (-diff + np.sqrt(diff * diff + eps * eps))))
+            omega_val = min(gains / max(losses, 1e-6), 12.0)
+            return -(omega_val + 2.5 * (ret - rf_real_aa))
+        if criterion == "sortino":
+            diff = (R_mat @ w) - cdi_arr
+            eps = 1e-5
+            neg = 0.5 * (-diff + np.sqrt(diff * diff + eps * eps))
+            downside = float(np.sqrt(np.mean(neg * neg)) * np.sqrt(12.0))
+            return -((ret - rf_real_aa) / max(downside, 1e-4))
+        if criterion == "treynor":
+            port_beta = float(np.dot(w, beta_vec))
+            # Penaliza excesso de exposição ao beta do Ibovespa mantendo foco em retorno real
+            denom = max(abs(port_beta), 0.12)
+            return -((ret - rf_real_aa) / denom)
+        return -ret
+
+    # Multi-start determinístico dentro da faixa de volatilidade
+    starts = [x_anchor_maxret, x_mv]
+    top_idx = np.argsort(mu_ann)[::-1][: min(4, n)]
+    for idx in top_idx:
+        for alpha in (0.35, 0.70):
+            cand = (1.0 - alpha) * x_mv
+            cand[idx] += alpha
+            cand = np.minimum(cand, cap)
+            if apply_priv_cap:
+                p_sum = float(np.sum(cand[private_credit_idx]))
+                if p_sum > private_credit_cap:
+                    cand[private_credit_idx] *= private_credit_cap / p_sum
+            s = float(np.sum(cand))
+            if s > 0:
+                starts.append(cand / s)
+
+    best_w = x_anchor_maxret
+    best_obj = objective(best_w)
+
+    for x0 in starts:
+        res = minimize(
+            objective,
+            x0,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-10, "maxiter": 400},
+        )
+        if res.success and np.isfinite(res.x).all():
+            w_cand = _clean_weights(res.x)
+            vol_cand = _port_vol(w_cand)
+            priv_cand = float(np.sum(w_cand[private_credit_idx])) if apply_priv_cap else 0.0
+            if (
+                vol_cand <= max_vol + 3e-3
+                and vol_cand >= max(eff_min_vol - 3e-3, 0.0)
+                and (not apply_priv_cap or priv_cand <= private_credit_cap + 2e-3)
+            ):
+                val = objective(w_cand)
+                if val < best_obj:
+                    best_obj = val
+                    best_w = w_cand
+
+    return _clean_weights(best_w)
 
 
 def _solve_target_volatility(
@@ -483,31 +652,61 @@ def optimize_regime(
         rf_real_aa,
     )
 
-    # Perfis práticos via Volatilidade-Alvo na Fronteira Eficiente + Teto de 20% em Crédito Privado
-    w_cons = _solve_target_volatility(
-        mu_ann=mu_ann,
-        cov_ann=cov_ann,
-        target_vol=TARGET_VOL_PROFILES["conservadora"]["target_vol"],
-        private_credit_idx=private_credit_idx,
-        private_credit_cap=PRIVATE_CREDIT_CAP,
-        max_single_weight=TARGET_VOL_PROFILES["conservadora"]["max_single"],
-    )
-    w_eq = _solve_target_volatility(
-        mu_ann=mu_ann,
-        cov_ann=cov_ann,
-        target_vol=TARGET_VOL_PROFILES["equilibrada"]["target_vol"],
-        private_credit_idx=private_credit_idx,
-        private_credit_cap=PRIVATE_CREDIT_CAP,
-        max_single_weight=TARGET_VOL_PROFILES["equilibrada"]["max_single"],
-    )
-    w_arr = _solve_target_volatility(
-        mu_ann=mu_ann,
-        cov_ann=cov_ann,
-        target_vol=TARGET_VOL_PROFILES["arrojada"]["target_vol"],
-        private_credit_idx=private_credit_idx,
-        private_credit_cap=PRIVATE_CREDIT_CAP,
-        max_single_weight=TARGET_VOL_PROFILES["arrojada"]["max_single"],
-    )
+    # Vetor de Betas em relação ao Ibovespa (BOVA11) para o critério Treynor
+    if "BOVA11" in aligned_sub.columns:
+        bova_s = aligned_sub["BOVA11"].astype(float)
+        beta_vec = np.array(
+            [compute_beta(aligned_sub[aid].astype(float), bova_s) for aid in eligible_ids],
+            dtype=float,
+        )
+    else:
+        beta_vec = np.ones(len(eligible_ids), dtype=float)
+
+    # Otimização dos 3 perfis para TODOS os 5 índices (Omega, Sharpe, Sortino, Treynor, Modigliani M²)
+    otimizacoes_por_indice: dict[str, Any] = {}
+    for crit_key, crit_meta in OPTIMIZATION_CRITERIA_META.items():
+        if crit_key == "modigliani" and "sharpe" in otimizacoes_por_indice:
+            # M² = rf + Sharpe * vol_bench (transformação linear positiva exata do Sharpe)
+            crit_carteiras = otimizacoes_por_indice["sharpe"]["carteiras"]
+        else:
+            crit_carteiras = {}
+            for prof_key, prof in TARGET_VOL_PROFILES.items():
+                w_opt = _solve_banded_criterion(
+                    criterion=crit_key,
+                    mu_ann=mu_ann,
+                    cov_ann=cov_ann,
+                    rf_real_aa=rf_real_aa,
+                    real_returns_aligned_sub=aligned_sub,
+                    cdi_real_m=cdi_real_common,
+                    beta_vec=beta_vec,
+                    min_vol=prof["min_vol"],
+                    max_vol=prof["target_vol"],
+                    private_credit_idx=private_credit_idx,
+                    private_credit_cap=PRIVATE_CREDIT_CAP,
+                    max_single_weight=prof["max_single"],
+                )
+                stats_p = _compute_portfolio_stats(
+                    w_opt,
+                    eligible_ids,
+                    all_ids,
+                    aligned_sub,
+                    mu_mensal,
+                    cov_mensal,
+                    cdi_real_common,
+                    rf_real_aa,
+                )
+                stats_p["vol_alvo_aa"] = float(prof["target_vol"])
+                crit_carteiras[prof_key] = stats_p
+
+        otimizacoes_por_indice[crit_key] = {
+            "indice": crit_key,
+            "titulo": crit_meta["titulo"],
+            "quando_usar": crit_meta["quando_usar"],
+            "carteiras": crit_carteiras,
+        }
+
+    # Carteiras padrão do regime: Índice Omega (Ω)
+    carteiras = otimizacoes_por_indice["omega"]["carteiras"]
 
     # Fronteira Eficiente PRÁTICA (com teto de 20% em Crédito Privado -> onde ficam as 3 estrelas!)
     frontier_pratica: list[dict[str, Any]] = []
@@ -566,34 +765,21 @@ def optimize_regime(
             }
         )
 
-    carteiras = {
-        "conservadora": _compute_portfolio_stats(
-            w_cons, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
-        ),
-        "equilibrada": _compute_portfolio_stats(
-            w_eq, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
-        ),
-        "arrojada": _compute_portfolio_stats(
-            w_arr, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
-        ),
-    }
-    for k, prof in TARGET_VOL_PROFILES.items():
-        carteiras[k]["vol_alvo_aa"] = float(prof["target_vol"])
-
-    # Validação obrigatória de pesos (Seção 6 do GEMINI.md)
-    for nome_cart, cart in carteiras.items():
-        pesos = cart["pesos"]
-        soma = sum(pesos.values())
-        if abs(soma - 1.0) >= 1e-6:
-            raise ValueError(f"Soma de pesos inválida na carteira '{nome_cart}': {soma}")
-        if any(v < 0.0 for v in pesos.values()):
-            raise ValueError(f"Peso negativo detectado na carteira '{nome_cart}'.")
-        if not include_real_estate:
-            for aid, w_val in pesos.items():
-                if ativos_meta[aid]["classe"] == "IMOVEL" and w_val != 0.0:
-                    raise ValueError(
-                        f"Ativo IMOVEL '{aid}' recebeu peso {w_val} no cenário Sem Imóveis."
-                    )
+    # Validação obrigatória de pesos em TODOS os 5 critérios (Seção 6 do GEMINI.md)
+    for crit_key, crit_obj in otimizacoes_por_indice.items():
+        for nome_cart, cart in crit_obj["carteiras"].items():
+            pesos = cart["pesos"]
+            soma = sum(pesos.values())
+            if abs(soma - 1.0) >= 1e-6:
+                raise ValueError(f"Soma de pesos inválida em '{crit_key}/{nome_cart}': {soma}")
+            if any(v < 0.0 for v in pesos.values()):
+                raise ValueError(f"Peso negativo detectado em '{crit_key}/{nome_cart}'.")
+            if not include_real_estate:
+                for aid, w_val in pesos.items():
+                    if ativos_meta[aid]["classe"] == "IMOVEL" and w_val != 0.0:
+                        raise ValueError(
+                            f"Ativo IMOVEL '{aid}' recebeu peso {w_val} no cenário Sem Imóveis."
+                        )
 
     corr_df = _safe_correlation_matrix(est_panel)
 
@@ -606,6 +792,7 @@ def optimize_regime(
         "mu_mensal_map": {aid: float(mu_mensal[i]) for i, aid in enumerate(eligible_ids)},
         "cov_mensal_matrix": cov_mensal,
         "carteiras": carteiras,
+        "otimizacoes_por_indice": otimizacoes_por_indice,
         "fronteira_eficiente": frontier_pratica,
         "fronteira_teorica": frontier_teorica,
         "matriz_correlacao": {

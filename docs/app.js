@@ -6,9 +6,10 @@
     data: null,
     originalDataSnapshot: null,
     regime: "com_imoveis",
-    monthsWindow: 120,
+    monthsWindow: 240,
     assetScope: "TODOS",
     searchQuery: "",
+    optIndex: "omega", // omega | sharpe | sortino | treynor | modigliani
     area2Port: "equilibrada",
     recipeAmount: 100000,
     customWeights: {},
@@ -393,6 +394,31 @@
     return STATE.data.regimes[STATE.regime];
   }
 
+  function getActiveOptBundle() {
+    const reg = getActiveRegimeData();
+    const map = reg.otimizacoes_por_indice || {};
+    if (map[STATE.optIndex]) return map[STATE.optIndex];
+    return {
+      indice: "omega",
+      titulo: "Índice Omega (Ω)",
+      quando_usar: "Critério padrão: avalia toda a distribuição real de retornos (assimetria e caudas).",
+      carteiras: reg.carteiras,
+    };
+  }
+
+  function getActiveCarteiras() {
+    return getActiveOptBundle().carteiras;
+  }
+
+  function formatSelectedIndexBadge(cart) {
+    const idx = STATE.optIndex;
+    if (idx === "sharpe") return `Sharpe ${fmtNum(cart.sharpe_ratio)}`;
+    if (idx === "sortino") return `Sortino ${fmtNum(cart.sortino_ratio)}`;
+    if (idx === "treynor") return `Treynor ${fmtNum(cart.treynor_ratio ?? 0)}`;
+    if (idx === "modigliani") return `M² ${fmtPct(cart.modigliani_m2 ?? 0)}`;
+    return `Omega (Ω) ${fmtNum(cart.omega_ratio ?? 1, 2)}`;
+  }
+
   function updateRegimeBadges() {
     const label = STATE.regime === "com_imoveis" ? "Regime: Com Imóveis" : "Regime: Sem Imóveis";
     document.querySelectorAll("[data-regime-badge]").forEach((el) => {
@@ -704,6 +730,13 @@
       });
     }
 
+    // Atualiza também os bundles de otimização em com_imoveis quando o usuário edita o imóvel
+    if (reg.otimizacoes_por_indice) {
+      Object.keys(reg.otimizacoes_por_indice).forEach((k) => {
+        reg.otimizacoes_por_indice[k].carteiras = reg.carteiras;
+      });
+    }
+
     updateImovelSummaryBanner();
     renderAllAreas();
   }
@@ -754,7 +787,7 @@
     if (imabAsset && imabAsset.nota_metodologica && imabNoteEl) {
       imabNoteEl.innerHTML =
         `* <strong>IMAB11:</strong> histórico pré-IPO (2006–2019) completado com proxy IMA-B de NTN-Bs reais do Tesouro Transparente. ` +
-        `<a href="educacional.html#metricas" target="_blank" rel="noopener" class="inline-edu-link">Saiba mais →</a>`;
+        `<a href="educacional.html#metricas" class="inline-edu-link">Saiba mais →</a>`;
     }
 
     // Scatter Risco x Retorno Real Líquido agrupado por classe
@@ -1192,7 +1225,7 @@
 
   function renderFrontierChart(customStats) {
     const reg = getActiveRegimeData();
-    const carteiras = reg.carteiras;
+    const carteiras = getActiveCarteiras();
     const assetsById = {};
     STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
 
@@ -1294,7 +1327,7 @@
 
   function updateCustomComparisonAndFrontier() {
     const reg = getActiveRegimeData();
-    const carteiras = reg.carteiras;
+    const carteiras = getActiveCarteiras();
     const cs = computeCustomPortfolioStats();
 
     const badge = document.getElementById("custom-sum-badge");
@@ -1365,13 +1398,21 @@
   // ---------------------------------------------------------------------------
   function renderArea2() {
     const reg = getActiveRegimeData();
-    const carteiras = reg.carteiras;
+    const optBundle = getActiveOptBundle();
+    const carteiras = optBundle.carteiras;
     const assetsById = {};
     STATE.data.ativos.forEach((a) => {
       assetsById[a.id_ativo] = a;
     });
 
-    // Nota curta sobre o ótimo irrestrito (com link para explicação completa em educacional.html)
+    // Explicação de quando usar o índice de otimização selecionado
+    const whenBox = document.getElementById("opt-index-when");
+    if (whenBox) {
+      whenBox.innerHTML =
+        `<strong>Quando usar ${optBundle.titulo}:</strong> ${optBundle.quando_usar}`;
+    }
+
+    // Nota curta sobre o ótimo irrestrito (mesma aba)
     const unc = reg.otimo_irrestrito_sharpe;
     const uncShort = document.getElementById("unconstrained-short-note");
     if (unc && uncShort) {
@@ -1382,11 +1423,11 @@
         .join(" + ");
       uncShort.innerHTML =
         `Nota: o otimizador teórico sem travas concentraria quase tudo em ${topPieces} (vol. ${fmtPct(unc.volatilidade_aa)}); ` +
-        `por prudência limitamos Crédito Privado em 20% e usamos Volatilidade-Alvo. ` +
-        `<a href="educacional.html#credito-privado" target="_blank" rel="noopener" class="inline-edu-link">Por quê? →</a>`;
+        `por prudência limitamos Crédito Privado em 20% e usamos faixas de volatilidade por perfil. ` +
+        `<a href="educacional.html#credito-privado" class="inline-edu-link">Por quê? →</a>`;
     }
 
-    // Cards das 3 carteiras destacando Índice Omega (Ω) + Sharpe, Sortino e Modigliani M²
+    // Cards das 3 carteiras destacando o índice selecionado
     const container = document.getElementById("portfolio-summary-cards");
     container.innerHTML = ["conservadora", "equilibrada", "arrojada"]
       .map((key) => {
@@ -1396,16 +1437,16 @@
           <div class="port-card ${selectedCls}" data-select-port="${key}">
             <div class="port-card-title">
               <h4>${PORT_LABELS[key]}</h4>
-              <span class="omega-pill omega-good">Omega (Ω) ${fmtNum(c.omega_ratio ?? 1, 2)}</span>
+              <span class="omega-pill omega-good">${formatSelectedIndexBadge(c)}</span>
             </div>
             <p class="port-card-desc">${PORT_DESCRIPTIONS[key]}</p>
             <div class="port-metrics-row">
               <div class="port-metric-item"><span>Ret. Real a.a.</span><strong class="${c.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(c.retorno_real_aa)}</strong></div>
               <div class="port-metric-item"><span>Volatilidade</span><strong>${fmtPct(c.volatilidade_aa)}</strong></div>
+              <div class="port-metric-item"><span>Omega (Ω)</span><strong>${fmtNum(c.omega_ratio ?? 1, 2)}</strong></div>
               <div class="port-metric-item"><span>Sharpe</span><strong>${fmtNum(c.sharpe_ratio)}</strong></div>
               <div class="port-metric-item"><span>Sortino</span><strong>${fmtNum(c.sortino_ratio)}</strong></div>
               <div class="port-metric-item"><span>Modigliani M²</span><strong>${fmtPct(c.modigliani_m2 ?? 0)}</strong></div>
-              <div class="port-metric-item"><span>Max DD</span><strong class="val-neg">${fmtPct(c.max_drawdown)}</strong></div>
             </div>
           </div>`;
       })
@@ -1422,7 +1463,7 @@
     // Tabela Prática: Como Montar a Carteira
     const selCart = carteiras[STATE.area2Port];
     document.getElementById("recipe-title").textContent =
-      `Como Montar Esta Carteira na Prática — ${PORT_LABELS[STATE.area2Port]}`;
+      `Como Montar na Prática — ${PORT_LABELS[STATE.area2Port]} (via ${optBundle.titulo})`;
     document.getElementById("recipe-brl-col").textContent = `Valor (p/ ${fmtBRL(STATE.recipeAmount)})`;
 
     const recipeRows = reg.ativos_elegiveis
@@ -1852,9 +1893,9 @@
     let cart;
     if (portKey === "custom") {
       const cs = computeCustomPortfolioStats();
-      cart = cs.valid ? cs : getActiveRegimeData().carteiras.equilibrada;
+      cart = cs.valid ? cs : getActiveCarteiras().equilibrada;
     } else {
-      cart = getActiveRegimeData().carteiras[portKey];
+      cart = getActiveCarteiras()[portKey];
     }
 
     let idadeAtual = parseInt(document.getElementById("fire-idade-atual").value, 10) || 35;
@@ -2132,12 +2173,22 @@
       });
     });
 
+    // Seletor do Índice de Otimização (Omega, Sharpe, Sortino, Treynor, Modigliani M²)
+    document.querySelectorAll("#opt-index-tabs .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.optIndex = btn.dataset.optIndex;
+        syncMiniTabs("opt-index-tabs", STATE.optIndex, "optIndex");
+        renderArea2();
+        renderArea4();
+      });
+    });
+
     // Botões do Construtor "Monte Seu Portfólio"
     document.querySelectorAll("[data-copy-port]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.copyPort;
         const reg = getActiveRegimeData();
-        const weights = reg.carteiras[key].pesos;
+        const weights = getActiveCarteiras()[key].pesos;
         const next = {};
         reg.ativos_elegiveis.forEach((id) => {
           next[id] = Math.round((weights[id] || 0) * 1000) / 10;
