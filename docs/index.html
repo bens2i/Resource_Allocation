@@ -13,30 +13,27 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <div class="brand-badge">JAMstack • 100% Determinístico</div>
         <h1>Alocação de Capital, Risco &amp; FIRE por Ciclo de Vida</h1>
         <p class="subtitle" id="meta-subtitle">Carregando séries históricas de até 20 anos...</p>
       </div>
       <div class="header-controls">
         <div class="regime-switch-wrap">
-          <span class="control-label">Regime Global de Portfólio</span>
+          <span class="control-label">Regime de Portfólio</span>
           <div class="segmented-control" role="group" aria-label="Seletor de Regime">
             <button type="button" class="seg-btn active" data-regime="com_imoveis">Com Imóveis</button>
             <button type="button" class="seg-btn" data-regime="sem_imoveis">Sem Imóveis</button>
           </div>
         </div>
-        <div class="privacy-pill" title="Todas as simulações pessoais rodam exclusivamente no seu navegador">
-          🔒 Privacidade Total (Client-Side)
-        </div>
       </div>
     </div>
-    <nav class="subnav">
+    <nav class="subnav" role="tablist" aria-label="Abas do Dashboard">
       <div class="container subnav-links">
-        <a href="#area-1">1. Panorama Macro &amp; Ativos</a>
-        <a href="#area-2">2. Alocação Ótima</a>
-        <a href="#area-3">3. Monte Carlo</a>
-        <a href="#area-4">4. Simulador FIRE</a>
-        <a href="educacional.html" class="nav-edu-pill">📚 Guia Educacional (Entenda Tudo)</a>
+        <button type="button" class="tab-nav-btn active" role="tab" aria-selected="true" data-tab="tab-1">1. Panorama &amp; Ativos</button>
+        <button type="button" class="tab-nav-btn" role="tab" aria-selected="false" data-tab="tab-2">2. Alocação Ótima</button>
+        <button type="button" class="tab-nav-btn" role="tab" aria-selected="false" data-tab="tab-3">3. Monte Seu Portfólio</button>
+        <button type="button" class="tab-nav-btn" role="tab" aria-selected="false" data-tab="tab-4">4. Monte Carlo</button>
+        <button type="button" class="tab-nav-btn" role="tab" aria-selected="false" data-tab="tab-5">5. Simulador FIRE</button>
+        <a href="educacional.html" class="nav-edu-pill">📚 Guia Educacional</a>
       </div>
     </nav>
   </header>
@@ -45,15 +42,15 @@
     <div class="disclaimer-banner" role="note">
       <strong>⚠️ Aviso Educacional:</strong>
       Este dashboard tem caráter estritamente <strong>educativo e estatístico</strong> — não constitui recomendação de investimento, consultoria financeira ou oferta de ativos. Rentabilidade passada não garante resultados futuros.
-      <a href="educacional.html" class="inline-edu-link">Novo por aqui? Abra o Guia Educacional →</a>
+      <a href="educacional.html" class="inline-edu-link">Guia Educacional →</a>
     </div>
     <div id="load-error" class="alert-error hidden"></div>
 
-    <!-- ÁREA 1: PANORAMA MACRO E ATIVOS -->
-    <section id="area-1" class="section-block">
+    <!-- ABA 1: PANORAMA MACRO E ATIVOS -->
+    <section id="tab-1" class="tab-panel active" role="tabpanel">
       <div class="section-header">
         <div>
-          <span class="section-tag">Área 1</span>
+          <span class="section-tag">Aba 1</span>
           <h2>Panorama Macroeconômico e Risco × Retorno dos Ativos</h2>
         </div>
         <div class="header-actions-inline">
@@ -64,7 +61,6 @@
 
       <div class="kpi-grid kpi-grid-6" id="macro-cards"></div>
 
-      <!-- Barra interativa de seleção de meses -->
       <div class="toolbar-card window-toolbar">
         <div class="window-slider-group">
           <div class="window-slider-head">
@@ -167,26 +163,26 @@
       </div>
     </section>
 
-    <!-- ÁREA 2: ALOCAÇÃO ÓTIMA DE PORTFÓLIO -->
-    <section id="area-2" class="section-block">
+    <!-- ABA 2: ALOCAÇÃO ÓTIMA DE PORTFÓLIO -->
+    <section id="tab-2" class="tab-panel" role="tabpanel">
       <div class="section-header">
         <div>
-          <span class="section-tag">Área 2</span>
+          <span class="section-tag">Aba 2</span>
           <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente</h2>
         </div>
         <div class="header-actions-inline">
-          <a href="educacional.html#fronteira-perfis" class="edu-link-pill">📖 Perfis &amp; Fronteira →</a>
+          <a href="educacional.html#fronteira-perfis" class="edu-link-pill">📖 Fronteira &amp; Perfis →</a>
           <a href="educacional.html#credito-privado" class="edu-link-pill">📖 Teto 20% RF Privada →</a>
           <a href="educacional.html#rebalanceamento" class="edu-link-pill">📖 Rebalanceamento →</a>
           <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
         </div>
       </div>
 
-      <!-- Seletor do Índice de Otimização (Omega, Sharpe, Sortino, Treynor, Modigliani M²) -->
+      <!-- Seletor do Índice de Otimização -->
       <div class="card index-selector-card">
         <div class="index-selector-top">
           <div>
-            <span class="control-label">Critério Matemático de Otimização do Portfólio</span>
+            <span class="control-label">Critério Matemático de Otimização &amp; Fronteira Eficiente</span>
             <div class="mini-tabs index-tabs" id="opt-index-tabs">
               <button type="button" class="mini-tab active" data-opt-index="omega">⭐ Omega (Ω)</button>
               <button type="button" class="mini-tab" data-opt-index="sharpe">Sharpe</button>
@@ -207,7 +203,7 @@
         <div class="card-header">
           <div>
             <h3>🏠 Premissas do Seu Imóvel (Editável em Tempo Real)</h3>
-            <p class="card-desc">Ajuste os parâmetros do imóvel no navegador para recalcular a Área 1, os 3 portfólios e a Fronteira Eficiente instantaneamente.</p>
+            <p class="card-desc">Ajuste os parâmetros do imóvel no navegador para recalcular a Área 1, os portfólios e a Fronteira Eficiente instantaneamente.</p>
           </div>
           <button type="button" class="btn-outline" id="btn-reset-imovel">Restaurar Padrão</button>
         </div>
@@ -238,11 +234,10 @@
 
       <div class="portfolio-cards-grid" id="portfolio-summary-cards"></div>
 
-      <!-- Tabela Prática: Como Montar a Carteira -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 id="recipe-title">Como Montar Esta Carteira na Prática — Equilibrada (Vol-Alvo 6,5%)</h3>
+            <h3 id="recipe-title">Como Montar na Prática — Equilibrada</h3>
             <p class="card-desc">Distribuição exata dos blocos, valor em R$ e contribuição ao risco. <a href="educacional.html#rebalanceamento" class="inline-edu-link">Como rebalancear sem pagar IR →</a></p>
           </div>
           <div class="recipe-controls">
@@ -281,8 +276,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3>Fronteira Eficiente (Prática c/ Teto 20% RF Privada vs. Teórica)</h3>
-              <p class="card-desc">As 3 estrelas ficam sobre a linha azul (Fronteira Prática); a linha tracejada mostra a fronteira teórica irrestrita.</p>
+              <h3 id="frontier-chart-title">Fronteira Eficiente — Índice Omega (Ω)</h3>
+              <p class="card-desc" id="frontier-chart-desc">O eixo horizontal adapta-se automaticamente à medida de risco do índice selecionado.</p>
             </div>
             <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 Entender</a>
           </div>
@@ -301,12 +296,42 @@
         </div>
       </div>
 
-      <!-- Construtor Interativo Monte Seu Portfólio -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>🛠️ Monte Seu Portfólio e Compare com os Sugeridos</h3>
-            <p class="card-desc">Ajuste os pesos para ver seu portfólio ao vivo na Fronteira Eficiente (losango roxo ◆) e comparar Omega, Sharpe, Sortino, Treynor e M².</p>
+            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — até 20 anos)</h3>
+            <p class="card-desc">Correlações baixas ou negativas (azul) aumentam o ganho de diversificação.</p>
+          </div>
+          <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 Como ler?</a>
+        </div>
+        <div id="chart-corr" class="chart-box chart-lg"></div>
+      </div>
+    </section>
+
+    <!-- ABA 3: MONTE SEU PORTFÓLIO -->
+    <section id="tab-3" class="tab-panel" role="tabpanel">
+      <div class="section-header">
+        <div>
+          <span class="section-tag">Aba 3</span>
+          <h2>🛠️ Monte Seu Portfólio e Compare com os Sugeridos</h2>
+        </div>
+        <div class="header-actions-inline">
+          <a href="educacional.html#indices-eficiencia" class="edu-link-pill">📖 Entender Índices →</a>
+          <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
+      </div>
+
+      <div class="card index-selector-card">
+        <div class="index-selector-top">
+          <div>
+            <span class="control-label">Índice de Comparação &amp; Fronteira Eficiente</span>
+            <div class="mini-tabs index-tabs" id="opt-index-tabs-tab3">
+              <button type="button" class="mini-tab active" data-opt-index="omega">⭐ Omega (Ω)</button>
+              <button type="button" class="mini-tab" data-opt-index="sharpe">Sharpe</button>
+              <button type="button" class="mini-tab" data-opt-index="sortino">Sortino</button>
+              <button type="button" class="mini-tab" data-opt-index="treynor">Treynor</button>
+              <button type="button" class="mini-tab" data-opt-index="modigliani">Modigliani (M²)</button>
+            </div>
           </div>
           <div class="builder-actions">
             <button type="button" class="btn-outline" data-copy-port="conservadora">Copiar Conservadora</button>
@@ -316,15 +341,24 @@
             <button type="button" class="btn-outline" id="btn-zero-custom">Zerar</button>
           </div>
         </div>
+      </div>
 
+      <div class="card">
         <div class="builder-sum-bar">
           <span id="custom-sum-badge" class="sum-badge sum-ok">Soma dos pesos: 100,0%</span>
           <span class="builder-hint" id="custom-frontier-hint"></span>
         </div>
-
         <div class="builder-grid" id="custom-builder-grid"></div>
+      </div>
 
-        <div class="table-wrap" style="margin-top:14px">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Comparativo Direto: Seu Portfólio × Carteiras Sugeridas</h3>
+            <p class="card-desc">Compare seu portfólio personalizado lado a lado com Conservadora, Equilibrada e Arrojada — e simule-o também na Aba 5 (FIRE).</p>
+          </div>
+        </div>
+        <div class="table-wrap">
           <table class="data-table" id="custom-compare-table">
             <thead>
               <tr>
@@ -347,20 +381,19 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — até 20 anos)</h3>
-            <p class="card-desc">Correlações baixas ou negativas (azul) aumentam o ganho de diversificação.</p>
+            <h3 id="frontier-tab3-title">Posição do Seu Portfólio na Fronteira Eficiente — Índice Omega (Ω)</h3>
+            <p class="card-desc">O losango roxo (◆) mostra exatamente onde sua carteira personalizada se posiciona frente à fronteira do índice selecionado.</p>
           </div>
-          <a href="educacional.html#fronteira-perfis" class="edu-link-sm">📖 Como ler?</a>
         </div>
-        <div id="chart-corr" class="chart-box chart-lg"></div>
+        <div id="chart-frontier-custom" class="chart-box chart-md"></div>
       </div>
     </section>
 
-    <!-- ÁREA 3: MONTE CARLO & RISCO DE CURTO PRAZO -->
-    <section id="area-3" class="section-block">
+    <!-- ABA 4: MONTE CARLO & RISCO DE CURTO PRAZO -->
+    <section id="tab-4" class="tab-panel" role="tabpanel">
       <div class="section-header">
         <div>
-          <span class="section-tag">Área 3</span>
+          <span class="section-tag">Aba 4</span>
           <h2>Projeção Futura (Monte Carlo) &amp; Risco de Retorno Negativo</h2>
         </div>
         <div class="header-actions-inline">
@@ -434,11 +467,11 @@
       </div>
     </section>
 
-    <!-- ÁREA 4: SIMULADOR FIRE & CICLO DE VIDA -->
-    <section id="area-4" class="section-block">
+    <!-- ABA 5: SIMULADOR FIRE & CICLO DE VIDA -->
+    <section id="tab-5" class="tab-panel" role="tabpanel">
       <div class="section-header">
         <div>
-          <span class="section-tag">Área 4</span>
+          <span class="section-tag">Aba 5</span>
           <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida</h2>
         </div>
         <div class="header-actions-inline">
@@ -449,8 +482,8 @@
 
       <div class="fire-layout">
         <aside class="card fire-controls-card">
-          <h3>Parâmetros Pessoais (100% Client-Side)</h3>
-          <p class="card-desc">Seus dados nunca saem do navegador.</p>
+          <h3>Parâmetros Pessoais</h3>
+          <p class="card-desc">Cálculo executado localmente no seu navegador — seus dados não são enviados a nenhum servidor.</p>
 
           <div class="form-group">
             <label for="fire-portfolio">Carteira Base do Portfólio</label>
@@ -458,7 +491,7 @@
               <option value="conservadora">Conservadora (Vol-Alvo 2,5% a.a.)</option>
               <option value="equilibrada" selected>Equilibrada (Vol-Alvo 6,5% a.a.)</option>
               <option value="arrojada">Arrojada (Vol-Alvo 12,5% a.a.)</option>
-              <option value="custom">★ Meu Portfólio Personalizado (Área 2)</option>
+              <option value="custom">★ Meu Portfólio Personalizado (Aba 3)</option>
             </select>
           </div>
 

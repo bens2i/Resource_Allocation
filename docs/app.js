@@ -5,6 +5,7 @@
   const STATE = {
     data: null,
     originalDataSnapshot: null,
+    activeTab: "tab-1",
     regime: "com_imoveis",
     monthsWindow: 240,
     assetScope: "TODOS",
@@ -1018,6 +1019,9 @@
     let var95 = 0;
     let cvar95 = 0;
     let omega = 1.0;
+    let lpm1Aa = 0.0;
+    let downsideAa = 0.0;
+    let beta = 0.0;
     let sortino = 0.0;
     let treynor = 0.0;
     let modiglianiM2 = reg.rf_real_aa;
@@ -1096,6 +1100,7 @@
         let wealth = 1.0;
         let peak = 1.0;
         let ddSq = 0;
+        let shortSum = 0;
         for (let i = 0; i < portHist.length; i++) {
           wealth *= 1.0 + portHist[i];
           if (wealth > peak) peak = wealth;
@@ -1103,11 +1108,13 @@
           if (dd < maxDd) maxDd = dd;
           const diffC = Math.min(portHist[i] - cdiHist[i], 0);
           ddSq += diffC * diffC;
+          shortSum += Math.max(cdiHist[i] - portHist[i], 0);
         }
-        const downsideAa = Math.sqrt(ddSq / portHist.length) * Math.sqrt(12.0);
+        downsideAa = Math.sqrt(ddSq / portHist.length) * Math.sqrt(12.0);
+        lpm1Aa = (shortSum / portHist.length) * 12.0;
         sortino = downsideAa > 1e-12 ? (retRealAa - reg.rf_real_aa) / downsideAa : 0.0;
         omega = computeOmegaArr(portHist, cdiHist);
-        const beta = computeBetaArr(portForBeta, bovaHist);
+        beta = computeBetaArr(portForBeta, bovaHist);
         const benchVolAa = bovaHist.length >= 2 ? stdSample(bovaHist) * Math.sqrt(12.0) : 0.0;
         treynor = Math.abs(beta) >= 0.05 ? (retRealAa - reg.rf_real_aa) / beta : 0.0;
         modiglianiM2 = reg.rf_real_aa + sharpe * benchVolAa;
@@ -1154,6 +1161,9 @@
       rawSum,
       retorno_real_aa: retRealAa,
       volatilidade_aa: volAa,
+      lpm1_aa: lpm1Aa,
+      downside_deviation_aa: downsideAa,
+      beta_ibov: beta,
       omega_ratio: omega,
       sharpe_ratio: sharpe,
       sortino_ratio: sortino,
@@ -1223,41 +1233,116 @@
     });
   }
 
-  function renderFrontierChart(customStats) {
+  function getFrontierAxisConfig(optIndex) {
+    if (optIndex === "omega") {
+      return {
+        xKey: "lpm1_aa",
+        xScale: 100,
+        xUnit: "%",
+        xLabel: "Perda Média Abaixo do CDI — LPM₁ (% a.a.)",
+        curveName: "Fronteira Eficiente de Omega (Ω)",
+        title: "Fronteira Eficiente — Índice Omega (Ω)",
+        desc: "No espaço natural do Omega (Perda Média Abaixo do CDI × Retorno Real), a inclinação a partir do CDI é literalmente Ω − 1.",
+        showTeorica: false,
+      };
+    }
+    if (optIndex === "sortino") {
+      return {
+        xKey: "downside_deviation_aa",
+        xScale: 100,
+        xUnit: "%",
+        xLabel: "Downside Deviation — Risco de Queda (% a.a.)",
+        curveName: "Fronteira Eficiente de Sortino",
+        title: "Fronteira Eficiente — Índice de Sortino",
+        desc: "Mede retorno real em função apenas da oscilação negativa (meses abaixo do CDI).",
+        showTeorica: false,
+      };
+    }
+    if (optIndex === "treynor") {
+      return {
+        xKey: "beta_ibov",
+        xScale: 1,
+        xUnit: "",
+        xLabel: "Beta Sistêmico vs. Ibovespa (β)",
+        curveName: "Fronteira de Treynor (Beta vs. Retorno)",
+        title: "Fronteira Eficiente — Índice de Treynor",
+        desc: "Relaciona o retorno real à exposição sistêmica ao Ibovespa (Beta). Quanto mais à esquerda e acima, menor dependência da bolsa local.",
+        showTeorica: false,
+      };
+    }
+    return {
+      xKey: "volatilidade_aa",
+      xScale: 100,
+      xUnit: "%",
+      xLabel: "Volatilidade Anualizada (%)",
+      curveName: "Fronteira Prática Markowitz (Teto 20% RF Priv.)",
+      title:
+        optIndex === "modigliani"
+          ? "Fronteira Eficiente — Modigliani (M²) / Markowitz"
+          : "Fronteira Eficiente — Markowitz / Índice Sharpe",
+      desc: "Linha azul: melhor retorno para cada volatilidade respeitando o teto de 20% em Crédito Privado. Linha tracejada: fronteira teórica irrestrita.",
+      showTeorica: true,
+    };
+  }
+
+  function renderFrontierChart(customStats, targetDivId = "chart-frontier", showCustomDiamond = false) {
+    const el = document.getElementById(targetDivId);
+    if (!el) return;
+
     const reg = getActiveRegimeData();
-    const carteiras = getActiveCarteiras();
+    const optBundle = getActiveOptBundle();
+    const carteiras = optBundle.carteiras;
+    const axisCfg = getFrontierAxisConfig(STATE.optIndex);
+
+    // Atualiza títulos dos gráficos de fronteira
+    if (targetDivId === "chart-frontier") {
+      const tEl = document.getElementById("frontier-chart-title");
+      const dEl = document.getElementById("frontier-chart-desc");
+      if (tEl) tEl.textContent = axisCfg.title;
+      if (dEl) dEl.textContent = axisCfg.desc;
+    } else if (targetDivId === "chart-frontier-custom") {
+      const t3El = document.getElementById("frontier-tab3-title");
+      if (t3El) t3El.textContent = `Posição do Seu Portfólio na ${axisCfg.title}`;
+    }
+
     const assetsById = {};
     STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
 
-    const frontier = reg.fronteira_eficiente || [];
+    const frontier =
+      optBundle.fronteira_curva && optBundle.fronteira_curva.length >= 2
+        ? optBundle.fronteira_curva
+        : reg.fronteira_eficiente || [];
     const frontierTeorica = reg.fronteira_teorica || [];
     const activeAssets10y = reg.ativos_elegiveis.map((id) => assetsById[id]).filter(Boolean);
+
+    const getX = (obj) => Number(obj[axisCfg.xKey] ?? obj.volatilidade_aa ?? 0) * axisCfg.xScale;
+    const xFmt = axisCfg.xUnit === "%" ? "%{x:.2f}%" : "%{x:.2f}";
 
     const traces = [
       {
         type: "scatter",
         mode: "markers+text",
-        name: "Grandes Blocos (Hist. Completo)",
-        x: activeAssets10y.map((a) => a.volatilidade_aa * 100),
+        name: "Grandes Blocos",
+        x: activeAssets10y.map(getX),
         y: activeAssets10y.map((a) => a.retorno_real_aa * 100),
         text: activeAssets10y.map((a) => a.id_ativo),
         textposition: "bottom center",
         textfont: { size: 9, color: "#64748b" },
         marker: { size: 8, color: "#94a3b8", opacity: 0.78 },
-        hovertemplate: "<b>%{text}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>",
+        hovertemplate: `<b>%{text}</b><br>${axisCfg.xLabel}: ${xFmt}<br>Ret. Real: %{y:.2f}%<extra></extra>`,
       },
       {
         type: "scatter",
         mode: "lines",
-        name: "Fronteira Prática (Teto 20% RF Priv.)",
-        x: frontier.map((p) => p.volatilidade_aa * 100),
+        name: axisCfg.curveName,
+        x: frontier.map(getX),
         y: frontier.map((p) => p.retorno_real_aa * 100),
         line: { color: "#1d4ed8", width: 3 },
-        hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira Prática</extra>",
+        hovertemplate: `${axisCfg.xLabel}: ${xFmt}<br>Ret. Real: %{y:.2f}%<extra>${axisCfg.curveName}</extra>`,
       },
     ];
 
-    if (frontierTeorica.length >= 2) {
+    if (axisCfg.showTeorica && frontierTeorica.length >= 2) {
       traces.push({
         type: "scatter",
         mode: "lines",
@@ -1271,51 +1356,55 @@
 
     const portColors = { conservadora: "#059669", equilibrada: "#2563eb", arrojada: "#dc2626" };
     ["conservadora", "equilibrada", "arrojada"].forEach((k) => {
+      const c = carteiras[k];
       traces.push({
         type: "scatter",
         mode: "markers",
         name: PORT_LABELS[k],
-        x: [carteiras[k].volatilidade_aa * 100],
-        y: [carteiras[k].retorno_real_aa * 100],
+        x: [getX(c)],
+        y: [c.retorno_real_aa * 100],
         marker: {
           symbol: "star",
           size: STATE.area2Port === k ? 18 : 13,
           color: portColors[k],
           line: { width: 1.5, color: "#ffffff" },
         },
-        hovertemplate: `<b>${PORT_LABELS[k]}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>`,
+        hovertemplate:
+          `<b>${PORT_LABELS[k]}</b><br>` +
+          `${axisCfg.xLabel}: ${xFmt}<br>` +
+          `Ret. Real: %{y:.2f}%<br>` +
+          `${formatSelectedIndexBadge(c)}<extra></extra>`,
       });
     });
 
-    if (customStats && customStats.valid) {
+    if (showCustomDiamond && customStats && customStats.valid) {
       traces.push({
         type: "scatter",
         mode: "markers+text",
-        name: "Seu Portfólio",
-        x: [customStats.volatilidade_aa * 100],
+        name: "★ Seu Portfólio",
+        x: [getX(customStats)],
         y: [customStats.retorno_real_aa * 100],
         text: ["Seu Portfólio"],
         textposition: "top center",
         textfont: { size: 10, color: "#6d28d9" },
         marker: {
           symbol: "diamond",
-          size: 15,
+          size: 16,
           color: "#7c3aed",
           line: { width: 2, color: "#ffffff" },
         },
         hovertemplate:
-          "<b>★ Seu Portfólio</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<br>Sharpe: " +
-          fmtNum(customStats.sharpe_ratio) +
-          "<extra></extra>",
+          `<b>★ Seu Portfólio</b><br>${axisCfg.xLabel}: ${xFmt}<br>Ret. Real: %{y:.2f}%<br>` +
+          `Omega: ${fmtNum(customStats.omega_ratio, 2)} | Sharpe: ${fmtNum(customStats.sharpe_ratio)}<extra></extra>`,
       });
     }
 
     Plotly.newPlot(
-      "chart-frontier",
+      targetDivId,
       traces,
       {
-        margin: { l: 56, r: 18, t: 16, b: 58 },
-        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0" },
+        margin: { l: 56, r: 18, t: 16, b: 60 },
+        xaxis: { title: axisCfg.xLabel, gridcolor: "#e2e8f0" },
         yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
         legend: { orientation: "h", y: -0.3 },
         paper_bgcolor: "transparent",
@@ -1384,11 +1473,16 @@
       )
       .join("");
 
-    renderFrontierChart(cs);
+    if (STATE.activeTab === "tab-2") {
+      renderFrontierChart(cs, "chart-frontier", false);
+    }
+    if (STATE.activeTab === "tab-3") {
+      renderFrontierChart(cs, "chart-frontier-custom", true);
+    }
 
-    // Se o Simulador FIRE estiver usando o Portfólio Personalizado, atualiza também a Área 4!
+    // Se o Simulador FIRE estiver usando o Portfólio Personalizado, atualiza também a Aba 5!
     const fireSelect = document.getElementById("fire-portfolio");
-    if (fireSelect && fireSelect.value === "custom") {
+    if (fireSelect && fireSelect.value === "custom" && STATE.activeTab === "tab-5") {
       renderArea4();
     }
   }
@@ -1502,9 +1596,8 @@
       )
       .join("");
 
-    // Construtor "Monte Seu Portfólio" + Gráfico Fronteira Eficiente (com losango do usuário)
-    renderCustomBuilderControls();
-    updateCustomComparisonAndFrontier();
+    // Gráfico Fronteira Eficiente Adaptativa (Aba 2)
+    renderFrontierChart(null, "chart-frontier", false);
 
     // Pesos + Contribuição Percentual de Risco (PCR) + MCR no hover
     document.getElementById("weights-chart-title").textContent =
@@ -2105,16 +2198,47 @@
     });
   }
 
-  function renderAllAreas() {
+  function renderTab3CustomBuilder() {
+    renderCustomBuilderControls();
+    updateCustomComparisonAndFrontier();
+  }
+
+  function setActiveTab(tabId) {
+    STATE.activeTab = tabId;
+    document.querySelectorAll(".tab-nav-btn").forEach((btn) => {
+      const isAct = btn.dataset.tab === tabId;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-selected", isAct ? "true" : "false");
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === tabId);
+    });
+    renderActiveTab();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function renderActiveTab() {
     updateRegimeBadges();
     updateImovelSummaryBanner();
-    renderArea1();
-    renderArea2();
-    renderArea3();
-    renderArea4();
+    if (STATE.activeTab === "tab-1") renderArea1();
+    else if (STATE.activeTab === "tab-2") renderArea2();
+    else if (STATE.activeTab === "tab-3") renderTab3CustomBuilder();
+    else if (STATE.activeTab === "tab-4") renderArea3();
+    else if (STATE.activeTab === "tab-5") renderArea4();
+  }
+
+  function renderAllAreas() {
+    renderActiveTab();
   }
 
   function bindEvents() {
+    // Navegação das 5 Abas no mesmo index.html
+    document.querySelectorAll(".tab-nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setActiveTab(btn.dataset.tab);
+      });
+    });
+
     // Seletor Global Com Imóveis / Sem Imóveis
     document.querySelectorAll("[data-regime]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2173,13 +2297,13 @@
       });
     });
 
-    // Seletor do Índice de Otimização (Omega, Sharpe, Sortino, Treynor, Modigliani M²)
-    document.querySelectorAll("#opt-index-tabs .mini-tab").forEach((btn) => {
+    // Seletor do Índice de Otimização (sincronizado entre Aba 2 e Aba 3)
+    document.querySelectorAll("[data-opt-index]").forEach((btn) => {
       btn.addEventListener("click", () => {
         STATE.optIndex = btn.dataset.optIndex;
         syncMiniTabs("opt-index-tabs", STATE.optIndex, "optIndex");
-        renderArea2();
-        renderArea4();
+        syncMiniTabs("opt-index-tabs-tab3", STATE.optIndex, "optIndex");
+        renderActiveTab();
       });
     });
 
@@ -2318,6 +2442,7 @@
         document.getElementById("imovel-vol").value = (def.volatilidade_estimada * 100).toFixed(1);
       }
 
+      ensureCustomWeightsForRegime();
       bindEvents();
       renderMacroCards();
       renderFireEducationalSection();

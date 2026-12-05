@@ -127,6 +127,19 @@ def compute_sortino_ratio(
     return float((retorno_liquido_aa - cdi_liquido_aa) / downside_deviation_aa)
 
 
+def compute_lpm1_aa(
+    r_mensal: pd.Series | np.ndarray,
+    threshold_mensal: pd.Series | np.ndarray | float,
+) -> float:
+    """Lower Partial Moment de ordem 1 anualizado (Perda Média Abaixo do CDI — eixo de risco do Omega)."""
+    r = np.asarray(r_mensal, dtype=float)
+    thr = np.asarray(threshold_mensal, dtype=float)
+    if r.size == 0:
+        return 0.0
+    shortfall = np.maximum(thr - r, 0.0)
+    return float(np.mean(shortfall) * 12.0)
+
+
 def compute_omega_ratio(
     r_mensal: pd.Series | np.ndarray,
     threshold_mensal: pd.Series | np.ndarray | float,
@@ -226,6 +239,7 @@ def compute_asset_metrics(
     sharpe = compute_sharpe_ratio(retorno_liquido_aa, cdi_liquido_aa, vol_aa)
     sortino = compute_sortino_ratio(retorno_liquido_aa, cdi_liquido_aa, downside_aa)
     omega = compute_omega_ratio(r_liq, cdi_liq_m)
+    lpm1_aa = compute_lpm1_aa(r_liq, cdi_liq_m)
 
     beta = 0.0
     bench_vol_aa = 0.0
@@ -256,6 +270,7 @@ def compute_asset_metrics(
         "sharpe_ratio": sharpe,
         "sortino_ratio": sortino,
         "omega_ratio": omega,
+        "lpm1_aa": lpm1_aa,
         "beta_ibov": beta,
         "treynor_ratio": treynor,
         "modigliani_m2": modigliani_m2,
@@ -310,7 +325,7 @@ def compute_all_assets_metrics(
         100.0 * (0.40 * vol_norm + 0.25 * dd_norm + 0.20 * cvar_norm + 0.15 * iliq_pen)
     ).clip(0.0, 100.0)
 
-    extra_cols = ("omega_ratio", "beta_ibov", "treynor_ratio", "modigliani_m2")
+    extra_cols = ("omega_ratio", "lpm1_aa", "beta_ibov", "treynor_ratio", "modigliani_m2")
     out_cols = list(RESUMO_METRICAS_COLUMNS) + (list(extra_cols) if include_extra_metrics else [])
 
     # Validação de sanidade matemática (zero NaN/Inf)

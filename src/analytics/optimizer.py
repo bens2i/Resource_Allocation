@@ -19,6 +19,7 @@ from src.analytics.risk import (
     compute_beta,
     compute_downside_deviation_aa,
     compute_drawdown_stats,
+    compute_lpm1_aa,
     compute_modigliani_m2,
     compute_omega_ratio,
     compute_sharpe_ratio,
@@ -231,6 +232,7 @@ def _compute_portfolio_stats(
     sharpe = compute_sharpe_ratio(ret_real_aa, rf_real_aa, vol_ann)
     sortino = compute_sortino_ratio(ret_real_aa, rf_real_aa, downside_aa)
     omega = compute_omega_ratio(port_m, cdi_real_m)
+    lpm1_aa = compute_lpm1_aa(port_m, cdi_real_m)
 
     beta = 0.0
     bench_vol_aa = 0.0
@@ -264,6 +266,7 @@ def _compute_portfolio_stats(
         "retorno_real_aa": float(ret_real_aa),
         "volatilidade_aa": float(vol_ann),
         "downside_deviation_aa": float(downside_aa),
+        "lpm1_aa": float(lpm1_aa),
         "omega_ratio": float(omega),
         "sharpe_ratio": float(sharpe),
         "sortino_ratio": float(sortino),
@@ -326,6 +329,8 @@ def _solve_banded_criterion(
     private_credit_idx: list[int],
     private_credit_cap: float = PRIVATE_CREDIT_CAP,
     max_single_weight: float = 0.60,
+    fast_mode: bool = False,
+    warm_start: np.ndarray | None = None,
 ) -> np.ndarray:
     """Otimiza pesos para um critério (omega, sharpe, sortino, treynor, modigliani) numa faixa de vol."""
     n = len(mu_ann)
@@ -414,21 +419,28 @@ def _solve_banded_criterion(
             return -((ret - rf_real_aa) / denom)
         return -ret
 
-    # Multi-start determinístico dentro da faixa de volatilidade
-    starts = [x_anchor_maxret, x_mv]
-    top_idx = np.argsort(mu_ann)[::-1][: min(4, n)]
-    for idx in top_idx:
-        for alpha in (0.35, 0.70):
-            cand = (1.0 - alpha) * x_mv
-            cand[idx] += alpha
-            cand = np.minimum(cand, cap)
-            if apply_priv_cap:
-                p_sum = float(np.sum(cand[private_credit_idx]))
-                if p_sum > private_credit_cap:
-                    cand[private_credit_idx] *= private_credit_cap / p_sum
-            s = float(np.sum(cand))
-            if s > 0:
-                starts.append(cand / s)
+    # Multi-start determinístico dentro da faixa de volatilidade (enxuto em fast_mode para fronteira)
+    if fast_mode:
+        starts = [x_anchor_maxret]
+        if warm_start is not None:
+            starts.insert(0, warm_start)
+        max_iter_slsqp = 120
+    else:
+        starts = [x_anchor_maxret, x_mv]
+        top_idx = np.argsort(mu_ann)[::-1][: min(3, n)]
+        for idx in top_idx:
+            for alpha in (0.40, 0.75):
+                cand = (1.0 - alpha) * x_mv
+                cand[idx] += alpha
+                cand = np.minimum(cand, cap)
+                if apply_priv_cap:
+                    p_sum = float(np.sum(cand[private_credit_idx]))
+                    if p_sum > private_credit_cap:
+                        cand[private_credit_idx] *= private_credit_cap / p_sum
+                s = float(np.sum(cand))
+                if s > 0:
+                    starts.append(cand / s)
+        max_iter_slsqp = 250
 
     best_w = x_anchor_maxret
     best_obj = objective(best_w)
@@ -440,7 +452,7 @@ def _solve_banded_criterion(
             method="SLSQP",
             bounds=bounds,
             constraints=constraints,
-            options={"ftol": 1e-10, "maxiter": 400},
+            options={"ftol": 1e-8, "maxiter": max_iter_slsqp},
         )
         if res.success and np.isfinite(res.x).all():
             w_cand = _clean_weights(res.x)
@@ -704,6 +716,106 @@ def optimize_regime(
             "quando_usar": crit_meta["quando_usar"],
             "carteiras": crit_carteiras,
         }
+
+    def _build_criterion_frontier(crit_key: str, n_pts: int = 16) -> list[dict[str, Any]]:
+        """Constrói a curva de fronteira eficiente no espaço natural de risco de cada índice."""
+        R_mat = aligned_sub.to_numpy(dtype=float)
+        cdi_arr = cdi_real_common.to_numpy(dtype=float)
+        pts: list[dict[str, Any]] = []
+        vol_cap_max = min(float(np.sqrt(max(np.max(np.diag(cov_ann)), 1e-6))), 0.22)
+        grid = np.linspace(0.015, vol_cap_max, n_pts)
+        prev_w: np.ndarray | None = None
+        for tv in grid:
+            if crit_key in ("sharpe", "modigliani"):
+                w_p = _solve_target_volatility(
+                    mu_ann=mu_ann,
+                    cov_ann=cov_ann,
+                    target_vol=float(tv),
+                    private_credit_idx=private_credit_idx,
+                    private_credit_cap=PRIVATE_CREDIT_CAP,
+                    max_single_weight=0.65,
+                )
+            else:
+                w_p = _solve_banded_criterion(
+                    criterion=crit_key,
+                    mu_ann=mu_ann,
+                    cov_ann=cov_ann,
+                    rf_real_aa=rf_real_aa,
+                    real_returns_aligned_sub=aligned_sub,
+                    cdi_real_m=cdi_real_common,
+                    beta_vec=beta_vec,
+                    min_vol=max(0.0, float(tv) - 0.015),
+                    max_vol=float(tv),
+                    private_credit_idx=private_credit_idx,
+                    private_credit_cap=PRIVATE_CREDIT_CAP,
+                    max_single_weight=0.65,
+                    fast_mode=True,
+                    warm_start=prev_w,
+                )
+            prev_w = w_p
+            port_m_arr = R_mat @ w_p
+            vol_p = float(np.sqrt(max(w_p @ cov_ann @ w_p, 0.0)))
+            ret_p = float(np.dot(w_p, mu_ann))
+            lpm1_p = compute_lpm1_aa(port_m_arr, cdi_arr)
+            downside_p = compute_downside_deviation_aa(port_m_arr, cdi_arr)
+            omega_p = compute_omega_ratio(port_m_arr, cdi_arr)
+            sharpe_p = compute_sharpe_ratio(ret_p, rf_real_aa, vol_p)
+            sortino_p = compute_sortino_ratio(ret_p, rf_real_aa, downside_p)
+            beta_p = float(np.dot(w_p, beta_vec))
+            pts.append(
+                {
+                    "retorno_real_aa": ret_p,
+                    "volatilidade_aa": vol_p,
+                    "lpm1_aa": lpm1_p,
+                    "downside_deviation_aa": downside_p,
+                    "beta_ibov": beta_p,
+                    "omega_ratio": omega_p,
+                    "sharpe_ratio": sharpe_p,
+                    "sortino_ratio": sortino_p,
+                }
+            )
+        # Garante que os 3 perfis do critério também façam parte do envelope superior da curva
+        for p_stat in otimizacoes_por_indice[crit_key]["carteiras"].values():
+            pts.append(
+                {
+                    "retorno_real_aa": float(p_stat["retorno_real_aa"]),
+                    "volatilidade_aa": float(p_stat["volatilidade_aa"]),
+                    "lpm1_aa": float(p_stat["lpm1_aa"]),
+                    "downside_deviation_aa": float(p_stat["downside_deviation_aa"]),
+                    "beta_ibov": float(p_stat["beta_ibov"]),
+                    "omega_ratio": float(p_stat["omega_ratio"]),
+                    "sharpe_ratio": float(p_stat["sharpe_ratio"]),
+                    "sortino_ratio": float(p_stat["sortino_ratio"]),
+                }
+            )
+        x_key = (
+            "lpm1_aa"
+            if crit_key == "omega"
+            else "downside_deviation_aa"
+            if crit_key == "sortino"
+            else "beta_ibov"
+            if crit_key == "treynor"
+            else "volatilidade_aa"
+        )
+        pts.sort(key=lambda pt: pt[x_key])
+        # Mantém envelope não-dominado (retorno crescente com o risco) para curva limpa e monotônica
+        envelope: list[dict[str, Any]] = []
+        best_r = -1e9
+        for pt in pts:
+            if pt["retorno_real_aa"] >= best_r - 1e-4:
+                envelope.append(pt)
+                best_r = max(best_r, pt["retorno_real_aa"])
+        return envelope if len(envelope) >= 2 else pts
+
+    for crit_key in OPTIMIZATION_CRITERIA_META:
+        if crit_key == "modigliani" and "sharpe" in otimizacoes_por_indice:
+            otimizacoes_por_indice[crit_key]["fronteira_curva"] = otimizacoes_por_indice["sharpe"][
+                "fronteira_curva"
+            ]
+        else:
+            otimizacoes_por_indice[crit_key]["fronteira_curva"] = _build_criterion_frontier(
+                crit_key, n_pts=min(n_frontier_points, 10)
+            )
 
     # Carteiras padrão do regime: Índice Omega (Ω)
     carteiras = otimizacoes_por_indice["omega"]["carteiras"]

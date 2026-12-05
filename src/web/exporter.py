@@ -71,7 +71,7 @@ def build_web_payload(
     """Monta e valida o payload JSON completo para a interface web estática."""
     _validate_portfolio_regimes(opt_results, ativos_meta)
 
-    extra_cols = [c for c in ("omega_ratio", "beta_ibov", "treynor_ratio", "modigliani_m2") if c in metrics_df.columns]
+    extra_cols = [c for c in ("omega_ratio", "lpm1_aa", "beta_ibov", "treynor_ratio", "modigliani_m2") if c in metrics_df.columns]
     ativos_records = metrics_df[list(RESUMO_METRICAS_COLUMNS) + extra_cols].to_dict(orient="records")
     # Garante tipos nativos Python e anexa metadados extras (IR, taxa hoje, nota metodológica)
     for rec in ativos_records:
