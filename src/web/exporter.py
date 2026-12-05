@@ -1,0 +1,147 @@
+"""Validação final e exportação de docs/data.json, docs/data.js e output/resumo_metricas.csv."""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from src.analytics.risk import RESUMO_METRICAS_COLUMNS
+
+
+def _assert_no_nan_or_inf(obj: Any, path: str = "root") -> None:
+    """Valida recursivamente ausência absoluta de NaN, Inf ou -Inf no payload JSON."""
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise ValueError(f"Valor não finito ({obj}) encontrado em {path}.")
+    elif isinstance(obj, (np.floating, np.integer)):
+        if not math.isfinite(float(obj)):
+            raise ValueError(f"Valor numérico não finito ({obj}) encontrado em {path}.")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_no_nan_or_inf(v, f"{path}.{k}")
+    elif isinstance(obj, (list, tuple)):
+        for i, item in enumerate(obj):
+            _assert_no_nan_or_inf(item, f"{path}[{i}]")
+
+
+def _validate_portfolio_regimes(
+    opt_results: dict[str, Any],
+    ativos_meta: dict[str, dict[str, Any]],
+) -> None:
+    """Valida pesos em ambos os regimes conforme Seção 6 do GEMINI.md."""
+    for regime in ("com_imoveis", "sem_imoveis"):
+        if regime not in opt_results:
+            raise ValueError(f"Regime obrigatório ausente: {regime}")
+        carteiras = opt_results[regime]["carteiras"]
+        for nome_cart, cart in carteiras.items():
+            pesos = cart["pesos"]
+            soma = sum(float(v) for v in pesos.values())
+            if abs(soma - 1.0) >= 1e-6:
+                raise ValueError(f"Soma de pesos inválida em {regime}.{nome_cart}: {soma}")
+            if any(float(v) < 0.0 for v in pesos.values()):
+                raise ValueError(f"Peso negativo detectado em {regime}.{nome_cart}.")
+            if regime == "sem_imoveis":
+                for aid, w_val in pesos.items():
+                    if ativos_meta[aid]["classe"] == "IMOVEL" and float(w_val) != 0.0:
+                        raise ValueError(
+                            f"Ativo IMOVEL '{aid}' possui peso {w_val} != 0 no cenário Sem Imóveis."
+                        )
+
+
+def build_web_payload(
+    config: dict[str, Any],
+    macro_summary: dict[str, Any],
+    metrics_df: pd.DataFrame,
+    ativos_meta: dict[str, dict[str, Any]],
+    opt_results: dict[str, Any],
+    monte_carlo_results: dict[str, Any],
+    fire_config: dict[str, Any],
+    meses_alinhados: int,
+) -> dict[str, Any]:
+    """Monta e valida o payload JSON completo para a interface web estática."""
+    _validate_portfolio_regimes(opt_results, ativos_meta)
+
+    ativos_records = metrics_df[list(RESUMO_METRICAS_COLUMNS)].to_dict(orient="records")
+    # Garante tipos nativos Python
+    for rec in ativos_records:
+        for k, v in list(rec.items()):
+            if isinstance(v, (np.floating,)):
+                rec[k] = float(v)
+            elif isinstance(v, (np.integer,)):
+                rec[k] = int(v)
+
+    regimes_payload: dict[str, Any] = {}
+    for regime in ("com_imoveis", "sem_imoveis"):
+        reg = opt_results[regime]
+        regimes_payload[regime] = {
+            "ativos_elegiveis": reg["ativos_elegiveis"],
+            "rf_real_aa": float(reg["rf_real_aa"]),
+            "carteiras": reg["carteiras"],
+            "fronteira_eficiente": reg["fronteira_eficiente"],
+            "matriz_correlacao": reg["matriz_correlacao"],
+            "monte_carlo": monte_carlo_results[regime],
+        }
+
+    payload: dict[str, Any] = {
+        "metadata": {
+            "atualizado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "janela_anos": int(config["janela_anos"]),
+            "moeda_base": str(config["moeda_base"]),
+            "data_inicio_macro": str(macro_summary["data_inicio"]),
+            "data_fim_macro": str(macro_summary["data_fim"]),
+            "meses_macro": int(macro_summary["meses_macro"]),
+            "meses_alinhados_portfolio": int(meses_alinhados),
+            "n_simulacoes_mc": int(config["monte_carlo"]["n_simulacoes"]),
+            "horizonte_mc_anos": int(config["monte_carlo"]["horizonte_acumulacao_anos"]),
+            "seed": int(config["monte_carlo"]["seed"]),
+        },
+        "macro": macro_summary,
+        "ativos": ativos_records,
+        "regimes": regimes_payload,
+        "fire_config": fire_config,
+    }
+
+    _assert_no_nan_or_inf(payload)
+    return payload
+
+
+def export_outputs(
+    metrics_df: pd.DataFrame,
+    payload: dict[str, Any],
+    csv_output_path: Path,
+    json_output_path: Path,
+) -> None:
+    """Exporta output/resumo_metricas.csv, docs/data.json e fallback docs/data.js (file://)."""
+    if list(metrics_df.columns) != list(RESUMO_METRICAS_COLUMNS):
+        missing = [c for c in RESUMO_METRICAS_COLUMNS if c not in metrics_df.columns]
+        if missing:
+            raise ValueError(f"Colunas ausentes em resumo_metricas.csv: {missing}")
+
+    num_cols = [c for c in RESUMO_METRICAS_COLUMNS if c not in ("id_ativo", "nome", "classe")]
+    if not np.isfinite(metrics_df[num_cols].to_numpy(dtype=float)).all():
+        raise ValueError("resumo_metricas.csv contém NaN ou Inf.")
+
+    _assert_no_nan_or_inf(payload)
+
+    csv_path = Path(csv_output_path)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_df[list(RESUMO_METRICAS_COLUMNS)].to_csv(csv_path, index=False, encoding="utf-8")
+
+    json_path = Path(json_output_path)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_text = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
+    json_path.write_text(json_text, encoding="utf-8")
+
+    # Fallback estático para abertura direta via file:// no navegador local
+    js_fallback_path = json_path.with_name("data.js")
+    js_fallback_path.write_text(
+        f"// Gerado automaticamente a partir de data.json para suporte offline (file://)\n"
+        f"window.__DASHBOARD_DATA__ = {json_text};\n",
+        encoding="utf-8",
+    )

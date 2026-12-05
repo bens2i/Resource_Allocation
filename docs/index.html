@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alocação de Capital, Risco &amp; FIRE por Ciclo de Vida</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">JAMstack • 100% Determinístico</div>
+        <h1>Alocação de Capital, Risco &amp; FIRE por Ciclo de Vida</h1>
+        <p class="subtitle" id="meta-subtitle">Carregando séries históricas de 10 anos...</p>
+      </div>
+      <div class="header-controls">
+        <div class="regime-switch-wrap">
+          <span class="control-label">Regime Global de Portfólio</span>
+          <div class="segmented-control" role="group" aria-label="Seletor de Regime">
+            <button type="button" class="seg-btn active" data-regime="com_imoveis">Com Imóveis</button>
+            <button type="button" class="seg-btn" data-regime="sem_imoveis">Sem Imóveis</button>
+          </div>
+        </div>
+        <div class="privacy-pill" title="Todas as simulações pessoais rodam exclusivamente no seu navegador">
+          🔒 Privacidade Total (Client-Side)
+        </div>
+      </div>
+    </div>
+    <nav class="subnav">
+      <div class="container subnav-links">
+        <a href="#area-1">1. Panorama Macro &amp; Ativos</a>
+        <a href="#area-2">2. Alocação Ótima</a>
+        <a href="#area-3">3. Monte Carlo &amp; Curto Prazo</a>
+        <a href="#area-4">4. Simulador FIRE &amp; Ciclo de Vida</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <div id="load-error" class="alert-error hidden"></div>
+
+    <!-- ÁREA 1: PANORAMA MACRO E ATIVOS -->
+    <section id="area-1" class="section-block">
+      <div class="section-header">
+        <div>
+          <span class="section-tag">Área 1</span>
+          <h2>Panorama Macroeconômico e Risco × Retorno dos Ativos</h2>
+        </div>
+        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+      </div>
+
+      <div class="kpi-grid kpi-grid-6" id="macro-cards"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a.</h3>
+            <p class="card-desc">Retorno descontado de IR efetivo e deflacionado pelo IPCA (Equação de Fisher). Tamanho da bolha proporcional ao Score de Risco (0–100).</p>
+          </div>
+        </div>
+        <div id="chart-scatter" class="chart-box chart-md"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Tabela Comparativa de Métricas Intrínsecas e Complementares</h3>
+            <p class="card-desc">Clique em qualquer cabeçalho para ordenar de forma crescente ou decrescente.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="assets-table">
+            <thead>
+              <tr>
+                <th data-sort="nome">Ativo</th>
+                <th data-sort="classe">Classe</th>
+                <th data-sort="meses_historico" class="num">Meses</th>
+                <th data-sort="retorno_nominal_aa" class="num">Ret. Nom. a.a.</th>
+                <th data-sort="retorno_liquido_aa" class="num">Ret. Líq. a.a.</th>
+                <th data-sort="retorno_real_aa" class="num">Ret. Real a.a.</th>
+                <th data-sort="volatilidade_aa" class="num">Vol. a.a.</th>
+                <th data-sort="downside_deviation_aa" class="num">Downside</th>
+                <th data-sort="max_drawdown" class="num">Max DD</th>
+                <th data-sort="tempo_recuperacao_meses" class="num">Recup. (m)</th>
+                <th data-sort="var_95_mensal" class="num">VaR 95% (m)</th>
+                <th data-sort="cvar_95_mensal" class="num">CVaR 95% (m)</th>
+                <th data-sort="risco_inflacionario_pct" class="num">Risco Infl.</th>
+                <th data-sort="sharpe_ratio" class="num">Sharpe</th>
+                <th data-sort="sortino_ratio" class="num">Sortino</th>
+                <th data-sort="liquidez_dias" class="num">Liq. (d)</th>
+                <th data-sort="score_risco_0_100" class="num">Score Risco</th>
+              </tr>
+            </thead>
+            <tbody id="assets-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÁREA 2: ALOCAÇÃO ÓTIMA DE PORTFÓLIO -->
+    <section id="area-2" class="section-block">
+      <div class="section-header">
+        <div>
+          <span class="section-tag">Área 2</span>
+          <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente</h2>
+        </div>
+        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+      </div>
+
+      <div class="portfolio-cards-grid" id="portfolio-summary-cards"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Fronteira Eficiente (Retorno Real Líquido × Volatilidade)</h3>
+              <p class="card-desc">Otimização de Markowitz (long-only) nos ativos elegíveis do regime ativo.</p>
+            </div>
+          </div>
+          <div id="chart-frontier" class="chart-box chart-md"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 id="weights-chart-title">Pesos &amp; Contribuição de Risco — Carteira Equilibrada</h3>
+              <p class="card-desc">Compare o peso de capital alocado com a Contribuição Percentual de Risco (PCR) e Marginal (MCR).</p>
+            </div>
+            <div class="mini-tabs" id="area2-portfolio-tabs">
+              <button type="button" class="mini-tab" data-port="conservadora">Conservadora</button>
+              <button type="button" class="mini-tab active" data-port="equilibrada">Equilibrada</button>
+              <button type="button" class="mini-tab" data-port="arrojada">Arrojada</button>
+            </div>
+          </div>
+          <div id="chart-weights" class="chart-box chart-md"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais)</h3>
+            <p class="card-desc">Correlações baixas ou negativas ampliam o benefício de diversificação na fronteira eficiente.</p>
+          </div>
+        </div>
+        <div id="chart-corr" class="chart-box chart-lg"></div>
+      </div>
+    </section>
+
+    <!-- ÁREA 3: MONTE CARLO & RISCO DE CURTO PRAZO -->
+    <section id="area-3" class="section-block">
+      <div class="section-header">
+        <div>
+          <span class="section-tag">Área 3</span>
+          <h2>Projeção Futura (Monte Carlo) &amp; Risco de Retorno Negativo no Curto Prazo</h2>
+        </div>
+        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+      </div>
+
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <span class="control-label">Carteira Projetada</span>
+          <div class="mini-tabs" id="area3-portfolio-tabs">
+            <button type="button" class="mini-tab" data-port="conservadora">Conservadora</button>
+            <button type="button" class="mini-tab active" data-port="equilibrada">Equilibrada</button>
+            <button type="button" class="mini-tab" data-port="arrojada">Arrojada</button>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <label class="control-label" for="mc-initial-capital">Capital Inicial Simulado (R$ reais de hoje)</label>
+          <input type="number" id="mc-initial-capital" class="input-field input-sm" value="100000" min="1000" step="10000" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Cone de Monte Carlo (Valores Reais — P10 a P90)</h3>
+              <p class="card-desc">Simulação multivariada via Decomposição de Cholesky em poder de compra constante.</p>
+            </div>
+          </div>
+          <div id="chart-mc-cone" class="chart-box chart-md"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Probabilidade de Retorno Real Negativo por Ano</h3>
+              <p class="card-desc">Carteiras mais arrojadas apresentam risco relevante de perda real nos primeiros anos antes da convergência no longo prazo.</p>
+            </div>
+          </div>
+          <div id="chart-mc-neg" class="chart-box chart-md"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Resumo da Convergência Real por Horizonte</h3>
+            <p class="card-desc">Comparativo direto da probabilidade de retorno real negativo entre as três carteiras do regime atual.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="mc-prob-table">
+            <thead>
+              <tr>
+                <th>Horizonte</th>
+                <th class="num">Prob. Negativo (Conservadora)</th>
+                <th class="num">Prob. Negativo (Equilibrada)</th>
+                <th class="num">Prob. Negativo (Arrojada)</th>
+                <th class="num">Mediana Real (Carteira Selecionada)</th>
+                <th class="num">P10 Real (Carteira Selecionada)</th>
+                <th class="num">P90 Real (Carteira Selecionada)</th>
+              </tr>
+            </thead>
+            <tbody id="mc-prob-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÁREA 4: SIMULADOR FIRE & CICLO DE VIDA -->
+    <section id="area-4" class="section-block">
+      <div class="section-header">
+        <div>
+          <span class="section-tag">Área 4</span>
+          <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida (Usufruto)</h2>
+        </div>
+        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+      </div>
+
+      <div class="fire-layout">
+        <!-- Painel de Inputs -->
+        <aside class="card fire-controls-card">
+          <h3>Parâmetros Pessoais (100% no Navegador)</h3>
+          <p class="card-desc">Recálculo instantâneo client-side. Nenhum dado pessoal é enviado a servidores.</p>
+
+          <div class="form-group">
+            <label for="fire-portfolio">Carteira Base do Portfólio</label>
+            <select id="fire-portfolio" class="input-field">
+              <option value="conservadora">Conservadora (Mínima Variância)</option>
+              <option value="equilibrada" selected>Equilibrada (Máximo Sharpe)</option>
+              <option value="arrojada">Arrojada (Fronteira Superior)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <span class="control-label">Regime de Gasto no Usufruto</span>
+            <div class="segmented-control segmented-full" id="fire-regime-toggle">
+              <button type="button" class="seg-btn active" data-fire-regime="ciclo_vida">Ciclo de Vida</button>
+              <button type="button" class="seg-btn" data-fire-regime="fixo">Gasto Fixo</button>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="fire-idade-atual">Idade Atual</label>
+              <input type="number" id="fire-idade-atual" class="input-field" value="35" min="18" max="85" />
+            </div>
+            <div class="form-group">
+              <label for="fire-idade-alvo">Idade Alvo FIRE</label>
+              <input type="number" id="fire-idade-alvo" class="input-field" value="55" min="20" max="90" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="fire-expectativa">Expectativa de Vida</label>
+              <input type="number" id="fire-expectativa" class="input-field" value="95" min="65" max="110" />
+            </div>
+            <div class="form-group">
+              <label for="fire-aporte">Aporte Mensal até FIRE (R$)</label>
+              <input type="number" id="fire-aporte" class="input-field" value="3000" min="0" step="500" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="fire-patrimonio">Patrimônio Inicial (R$)</label>
+            <input type="number" id="fire-patrimonio" class="input-field" value="500000" min="0" step="25000" />
+          </div>
+
+          <div class="form-group">
+            <label for="fire-gasto-base">Gasto Mensal Base Atual (R$)</label>
+            <input type="number" id="fire-gasto-base" class="input-field" value="10000" min="500" step="500" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="fire-qtd-filhos">Quantidade de Filhos</label>
+              <select id="fire-qtd-filhos" class="input-field">
+                <option value="0">0 filhos</option>
+                <option value="1" selected>1 filho (+25%)</option>
+                <option value="2">2 filhos (+45%)</option>
+                <option value="3">3+ filhos (+60%)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="fire-idade-cacula">Idade do Filho Mais Novo</label>
+              <input type="number" id="fire-idade-cacula" class="input-field" value="5" min="0" max="35" />
+            </div>
+          </div>
+
+          <div class="info-note" id="fire-empty-nest-note"></div>
+        </aside>
+
+        <!-- Resultados FIRE -->
+        <div class="fire-results-col">
+          <div class="kpi-grid kpi-grid-4" id="fire-kpi-cards"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Evolução do Patrimônio Real (P10, P50, P90) &amp; Curva de Gasto Mensal por Idade</h3>
+                <p class="card-desc">Eixo superior: projeção estocástica do patrimônio real. Eixo inferior sincronizado: gasto mensal real comparado ao gasto fixo tradicional.</p>
+              </div>
+            </div>
+            <div id="chart-fire-sync" class="chart-box chart-xl"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seção Educativa -->
+      <div class="card edu-section">
+        <div class="card-header">
+          <div>
+            <h3>Embasamento Empírico da Curva de Gastos por Ciclo de Vida</h3>
+            <p class="card-desc">Por que o modelo tradicional de gasto fixo constante tende a superestimar a necessidade de capital no longo prazo.</p>
+          </div>
+        </div>
+        <div class="edu-grid" id="fire-edu-cards"></div>
+
+        <div class="rules-strip">
+          <div class="rule-box">
+            <h4>Fatores por Etapa Etária</h4>
+            <ul>
+              <li><strong>&lt; 35 anos (Construção):</strong> 0,75×</li>
+              <li><strong>35–54 anos (Maturidade Produtiva):</strong> 1,00×</li>
+              <li><strong>55–69 anos (Aposentadoria Ativa / Go-Go):</strong> 0,80×</li>
+              <li><strong>70–79 anos (Aposentadoria Tranquila / Slow-Go):</strong> 0,70×</li>
+              <li><strong>≥ 80 anos (Longevidade &amp; Saúde / No-Go):</strong> 0,85×</li>
+            </ul>
+          </div>
+          <div class="rule-box">
+            <h4>Adicional por Filhos &amp; Gatilho de Ninho Vazio</h4>
+            <ul>
+              <li><strong>0 filhos:</strong> +0%</li>
+              <li><strong>1 filho (caçula &lt; 23 anos):</strong> +25%</li>
+              <li><strong>2 filhos (caçula &lt; 23 anos):</strong> +45%</li>
+              <li><strong>3+ filhos (caçula &lt; 23 anos):</strong> +60%</li>
+              <li><strong>Caçula ≥ 23 anos (Independência):</strong> 0% automaticamente</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Dashboard Público de Alocação de Capital, Risco &amp; FIRE • Fontes: BCB SGS, Tesouro Transparente, Yahoo Finance e Ativos Manuais.</span>
+      <span>Conteúdo educativo e estatístico — não constitui recomendação individual de investimento.</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,69 @@
+janela_anos: 10
+moeda_base: "BRL"
+cache_validade_horas: 24
+monte_carlo:
+  n_simulacoes: 2000
+  horizonte_acumulacao_anos: 20
+  seed: 42
+bcb_series:
+  cdi: 12        # Taxa CDI diária (%)
+  selic: 11      # Taxa Selic diária (%)
+  ipca: 433      # IPCA mensal (%)
+  igpm: 189      # IGP-M mensal (%)
+  ptax: 1        # Dólar PTAX venda (BRL/USD)
+tesouro_titulos:
+  - id_ativo: "TESOURO_SELIC"
+    tipo_titulo: "Tesouro Selic"
+    nome: "Tesouro Selic (LFT)"
+    classe: "TESOURO_DIRETO"
+    liquidez_dias: 1
+    aliquota_ir: 0.15
+  - id_ativo: "TESOURO_IPCA_LONGO"
+    tipo_titulo: "Tesouro IPCA+"
+    nome: "Tesouro IPCA+ (NTN-B Principal)"
+    classe: "TESOURO_DIRETO"
+    liquidez_dias: 1
+    aliquota_ir: 0.15
+  - id_ativo: "TESOURO_PREFIXADO"
+    tipo_titulo: "Tesouro Prefixado"
+    nome: "Tesouro Prefixado (LTN/NTN-F)"
+    classe: "TESOURO_DIRETO"
+    liquidez_dias: 1
+    aliquota_ir: 0.15
+tickers_mercado:
+  - ticker: "BOVA11.SA"
+    nome: "ETF Ibovespa (BOVA11)"
+    classe: "ETF_BRASIL"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "SMAL11.SA"
+    nome: "ETF Small Caps (SMAL11)"
+    classe: "ETF_BRASIL"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "IVVB11.SA"
+    nome: "ETF S&P 500 BRL (IVVB11)"
+    classe: "ETF_INTERNACIONAL"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "WRLD11.SA"
+    nome: "ETF Global (WRLD11)"
+    classe: "ETF_INTERNACIONAL"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "IMAB11.SA"
+    nome: "ETF Tesouro IPCA+ (IMAB11)"
+    classe: "TESOURO_DIRETO"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "XFIX11.SA"
+    nome: "ETF Fundos Imobiliários (XFIX11)"
+    classe: "FII"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15

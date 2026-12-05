@@ -1,0 +1,4 @@
+id_ativo,nome,classe,tipo_retorno,taxa_anual_ou_spread,yield_aluguel_anual,valorizacao_anual_estimada,vacancia_ou_custos_anual,volatilidade_estimada,liquidez_dias,aliquota_ir
+IMOVEL_RESIDENCIAL,Imóvel Residencial (Aluguel + Valorização),IMOVEL,IMOVEL_ALUGUEL,0.0,0.055,0.04,0.015,0.08,180,0.15
+CDB_100_CDI,CDB 100% CDI (Liquidez Diária),RENDA_FIXA_CDI,INDEXADO_CDI,1.0,0.0,0.0,0.0,0.0,1,0.15
+LCI_IPCA_MAIS,LCI IPCA+ 6% a.a. (Isenta de IR),RENDA_FIXA_CDI,INDEXADO_IPCA,0.06,0.0,0.0,0.0,0.02,90,0.0

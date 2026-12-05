@@ -1,0 +1,1108 @@
+/* Motor client-side 100% determinístico: filtros, Plotly e Simulador FIRE por Ciclo de Vida */
+(() => {
+  "use strict";
+
+  const STATE = {
+    data: null,
+    regime: "com_imoveis",
+    area2Port: "equilibrada",
+    area3Port: "equilibrada",
+    mcInitialCapital: 100000,
+    sortCol: "retorno_real_aa",
+    sortAsc: false,
+    fireRegime: "ciclo_vida",
+  };
+
+  const PORT_LABELS = {
+    conservadora: "Conservadora (Mín. Variância)",
+    equilibrada: "Equilibrada (Máx. Sharpe)",
+    arrojada: "Arrojada (Fronteira Superior)",
+  };
+
+  const CLASS_COLORS = {
+    RENDA_FIXA_CDI: "#059669",
+    TESOURO_DIRETO: "#0284c7",
+    IMOVEL: "#d97706",
+    ETF_BRASIL: "#7c3aed",
+    ETF_INTERNACIONAL: "#2563eb",
+    FII: "#db2777",
+    ACOES: "#dc2626",
+    CAMBIO: "#475569",
+  };
+
+  const PLOT_CONFIG = { responsive: true, displayModeBar: false };
+
+  // Formatadores PT-BR
+  const fmtPct = (v, dec = 2) =>
+    `${(Number(v) * 100).toLocaleString("pt-BR", {
+      minimumFractionDigits: dec,
+      maximumFractionDigits: dec,
+    })}%`;
+
+  const fmtNum = (v, dec = 2) =>
+    Number(v).toLocaleString("pt-BR", {
+      minimumFractionDigits: dec,
+      maximumFractionDigits: dec,
+    });
+
+  const fmtBRL = (v) =>
+    Number(v).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      maximumFractionDigits: 0,
+    });
+
+  // PRNG determinístico (Mulberry32) + Box-Muller para simulação FIRE reproduzível no navegador
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generateGaussianMatrix(nSim, nSteps, seed = 42) {
+    const rng = mulberry32(seed);
+    const total = nSim * nSteps;
+    const out = new Float64Array(total);
+    for (let i = 0; i < total; i += 2) {
+      let u1 = rng();
+      let u2 = rng();
+      if (u1 < 1e-12) u1 = 1e-12;
+      const r = Math.sqrt(-2.0 * Math.log(u1));
+      const theta = 2.0 * Math.PI * u2;
+      out[i] = r * Math.cos(theta);
+      if (i + 1 < total) out[i + 1] = r * Math.sin(theta);
+    }
+    return out;
+  }
+
+  function percentileSorted(sortedArr, p) {
+    const n = sortedArr.length;
+    if (n === 0) return 0;
+    const idx = (p / 100) * (n - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    if (lo === hi) return sortedArr[lo];
+    return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
+  }
+
+  // Regras exatas do Ciclo de Vida FIRE (Seção 5 do GEMINI.md)
+  function fatorEtapa(idade) {
+    if (idade < 35) return 0.75;
+    if (idade <= 54) return 1.0;
+    if (idade <= 69) return 0.8;
+    if (idade <= 79) return 0.7;
+    return 0.85;
+  }
+
+  function adicionalFilhos(idade, idadeAtual, qtdFilhos, idadeCacula) {
+    if (qtdFilhos <= 0) return 0.0;
+    const idadeCaculaNoAno = idadeCacula + (idade - idadeAtual);
+    if (idadeCaculaNoAno >= 23) return 0.0;
+    if (qtdFilhos === 1) return 0.25;
+    if (qtdFilhos === 2) return 0.45;
+    return 0.6;
+  }
+
+  function gastoMensalReal(gastoBase, idade, idadeAtual, qtdFilhos, idadeCacula, regime) {
+    if (regime === "fixo") return gastoBase;
+    return gastoBase * fatorEtapa(idade) * (1 + adicionalFilhos(idade, idadeAtual, qtdFilhos, idadeCacula));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Carregamento de dados (fetch data.json com fallback para window.__DASHBOARD_DATA__)
+  // ---------------------------------------------------------------------------
+  async function loadDashboardData() {
+    try {
+      const resp = await fetch("./data.json", { cache: "no-store" });
+      if (resp.ok) {
+        return await resp.json();
+      }
+    } catch (_) {
+      // Fallback para abertura direta via file://
+    }
+    if (window.__DASHBOARD_DATA__) {
+      return window.__DASHBOARD_DATA__;
+    }
+    throw new Error(
+      "Não foi possível carregar docs/data.json. Execute `python src/main.py` ou sirva a pasta docs/ via HTTP."
+    );
+  }
+
+  function getActiveRegimeData() {
+    return STATE.data.regimes[STATE.regime];
+  }
+
+  function getActiveAssets() {
+    const all = STATE.data.ativos;
+    if (STATE.regime === "sem_imoveis") {
+      return all.filter((a) => a.classe !== "IMOVEL");
+    }
+    return all;
+  }
+
+  function updateRegimeBadges() {
+    const label = STATE.regime === "com_imoveis" ? "Regime: Com Imóveis" : "Regime: Sem Imóveis";
+    document.querySelectorAll("[data-regime-badge]").forEach((el) => {
+      el.textContent = label;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // ÁREA 1: Panorama Macro e Ativos
+  // ---------------------------------------------------------------------------
+  function renderMacroCards() {
+    const m = STATE.data.macro;
+    const meta = STATE.data.metadata;
+    document.getElementById("meta-subtitle").textContent =
+      `Janela histórica: ${meta.data_inicio_macro} a ${meta.data_fim_macro} (${meta.meses_macro} meses macro • ${meta.meses_alinhados_portfolio} meses alinhados) • Atualizado em ${meta.atualizado_em.slice(0, 10)}`;
+
+    const cards = [
+      { label: "IPCA (12m)", val: fmtPct(m.ipca_12m), sub: `Média 10a: ${fmtPct(m.ipca_aa)} a.a.` },
+      { label: "IGP-M (12m)", val: fmtPct(m.igpm_12m), sub: `Média 10a: ${fmtPct(m.igpm_aa)} a.a.` },
+      { label: "Selic (12m)", val: fmtPct(m.selic_12m), sub: `Média 10a: ${fmtPct(m.selic_aa)} a.a.` },
+      { label: "CDI (12m)", val: fmtPct(m.cdi_12m), sub: `Líq. 10a (15% IR): ${fmtPct(m.cdi_liquido_aa)} a.a.` },
+      {
+        label: "Dólar PTAX",
+        val: `R$ ${fmtNum(m.ptax_atual, 2)}`,
+        sub: `Var. 12m: ${m.ptax_var_12m >= 0 ? "+" : ""}${fmtPct(m.ptax_var_12m)}`,
+      },
+      {
+        label: "Juros Reais (12m)",
+        val: fmtPct(m.juros_reais_12m),
+        sub: "Selic deflacionada (Fisher)",
+        cls: "kpi-accent",
+      },
+    ];
+
+    document.getElementById("macro-cards").innerHTML = cards
+      .map(
+        (c) => `
+        <div class="kpi-card ${c.cls || ""}">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value">${c.val}</div>
+          <div class="kpi-sub">${c.sub}</div>
+        </div>`
+      )
+      .join("");
+  }
+
+  function renderArea1() {
+    const assets = getActiveAssets();
+
+    // Scatter Risco x Retorno Real Líquido agrupado por classe
+    const byClass = {};
+    assets.forEach((a) => {
+      if (!byClass[a.classe]) byClass[a.classe] = [];
+      byClass[a.classe].push(a);
+    });
+
+    const traces = Object.entries(byClass).map(([classe, items]) => ({
+      type: "scatter",
+      mode: "markers+text",
+      name: classe.replace(/_/g, " "),
+      x: items.map((a) => a.volatilidade_aa * 100),
+      y: items.map((a) => a.retorno_real_aa * 100),
+      text: items.map((a) => a.id_ativo),
+      textposition: "top center",
+      textfont: { size: 10, color: "#334155" },
+      marker: {
+        size: items.map((a) => 11 + a.score_risco_0_100 * 0.24),
+        color: CLASS_COLORS[classe] || "#2563eb",
+        opacity: 0.88,
+        line: { width: 1.5, color: "#ffffff" },
+      },
+      customdata: items.map((a) => [
+        a.nome,
+        fmtPct(a.retorno_liquido_aa),
+        fmtPct(a.max_drawdown),
+        fmtNum(a.sharpe_ratio),
+        fmtNum(a.score_risco_0_100, 1),
+      ]),
+      hovertemplate:
+        "<b>%{customdata[0]}</b><br>" +
+        "Volatilidade a.a.: %{x:.2f}%<br>" +
+        "Retorno Real Líq. a.a.: %{y:.2f}%<br>" +
+        "Retorno Líquido a.a.: %{customdata[1]}<br>" +
+        "Max Drawdown: %{customdata[2]}<br>" +
+        "Sharpe: %{customdata[3]} | Score Risco: %{customdata[4]}<extra></extra>",
+    }));
+
+    Plotly.newPlot(
+      "chart-scatter",
+      traces,
+      {
+        margin: { l: 58, r: 24, t: 18, b: 48 },
+        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0", zeroline: true },
+        yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0", zeroline: true },
+        legend: { orientation: "h", y: -0.22 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+
+    renderAssetsTable();
+  }
+
+  function renderAssetsTable() {
+    const assets = [...getActiveAssets()];
+    const col = STATE.sortCol;
+    const asc = STATE.sortAsc ? 1 : -1;
+
+    assets.sort((a, b) => {
+      const va = a[col];
+      const vb = b[col];
+      if (typeof va === "string") return va.localeCompare(vb, "pt-BR") * asc;
+      return (Number(va) - Number(vb)) * asc;
+    });
+
+    document.querySelectorAll("#assets-table thead th").forEach((th) => {
+      th.classList.remove("sorted-asc", "sorted-desc");
+      if (th.dataset.sort === col) {
+        th.classList.add(STATE.sortAsc ? "sorted-asc" : "sorted-desc");
+      }
+    });
+
+    const tbody = document.getElementById("assets-tbody");
+    tbody.innerHTML = assets
+      .map((a) => {
+        const riskCls =
+          a.score_risco_0_100 < 30 ? "risk-low" : a.score_risco_0_100 < 60 ? "risk-med" : "risk-high";
+        const realCls = a.retorno_real_aa >= 0 ? "val-pos" : "val-neg";
+        return `
+          <tr>
+            <td><strong>${a.nome}</strong><br><small style="color:#64748b">${a.id_ativo}</small></td>
+            <td><span class="class-pill">${a.classe}</span></td>
+            <td class="num">${a.meses_historico}</td>
+            <td class="num">${fmtPct(a.retorno_nominal_aa)}</td>
+            <td class="num">${fmtPct(a.retorno_liquido_aa)}</td>
+            <td class="num ${realCls}">${fmtPct(a.retorno_real_aa)}</td>
+            <td class="num">${fmtPct(a.volatilidade_aa)}</td>
+            <td class="num">${fmtPct(a.downside_deviation_aa)}</td>
+            <td class="num val-neg">${fmtPct(a.max_drawdown)}</td>
+            <td class="num">${a.tempo_recuperacao_meses}</td>
+            <td class="num">${fmtPct(a.var_95_mensal)}</td>
+            <td class="num">${fmtPct(a.cvar_95_mensal)}</td>
+            <td class="num">${fmtPct(a.risco_inflacionario_pct, 1)}</td>
+            <td class="num">${fmtNum(a.sharpe_ratio)}</td>
+            <td class="num">${fmtNum(a.sortino_ratio)}</td>
+            <td class="num">${a.liquidez_dias}</td>
+            <td class="num"><span class="risk-pill ${riskCls}">${fmtNum(a.score_risco_0_100, 1)}</span></td>
+          </tr>`;
+      })
+      .join("");
+  }
+
+  // ---------------------------------------------------------------------------
+  // ÁREA 2: Alocação Ótima, Fronteira Eficiente, MCR/PCR e Correlação
+  // ---------------------------------------------------------------------------
+  function renderArea2() {
+    const reg = getActiveRegimeData();
+    const carteiras = reg.carteiras;
+
+    // Cards das 3 carteiras
+    const container = document.getElementById("portfolio-summary-cards");
+    container.innerHTML = ["conservadora", "equilibrada", "arrojada"]
+      .map((key) => {
+        const c = carteiras[key];
+        const selectedCls = STATE.area2Port === key ? "selected" : "";
+        return `
+          <div class="port-card ${selectedCls}" data-select-port="${key}">
+            <div class="port-card-title">
+              <h4>${PORT_LABELS[key]}</h4>
+              <span class="class-pill">Sharpe ${fmtNum(c.sharpe_ratio)}</span>
+            </div>
+            <div class="port-metrics-row">
+              <div class="port-metric-item"><span>Ret. Real a.a.</span><strong class="${c.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(c.retorno_real_aa)}</strong></div>
+              <div class="port-metric-item"><span>Volatilidade</span><strong>${fmtPct(c.volatilidade_aa)}</strong></div>
+              <div class="port-metric-item"><span>Sortino</span><strong>${fmtNum(c.sortino_ratio)}</strong></div>
+              <div class="port-metric-item"><span>Max DD</span><strong class="val-neg">${fmtPct(c.max_drawdown)}</strong></div>
+              <div class="port-metric-item"><span>VaR 95% (m)</span><strong>${fmtPct(c.var_95_mensal)}</strong></div>
+              <div class="port-metric-item"><span>CVaR 95% (m)</span><strong>${fmtPct(c.cvar_95_mensal)}</strong></div>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    container.querySelectorAll("[data-select-port]").forEach((el) => {
+      el.addEventListener("click", () => {
+        STATE.area2Port = el.dataset.selectPort;
+        syncMiniTabs("area2-portfolio-tabs", STATE.area2Port);
+        renderArea2();
+      });
+    });
+
+    // Gráfico Fronteira Eficiente
+    const frontier = reg.fronteira_eficiente;
+    const activeAssets = getActiveAssets();
+    const frontierTrace = {
+      type: "scatter",
+      mode: "lines",
+      name: "Fronteira Eficiente",
+      x: frontier.map((p) => p.volatilidade_aa * 100),
+      y: frontier.map((p) => p.retorno_real_aa * 100),
+      line: { color: "#1d4ed8", width: 3 },
+      hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira</extra>",
+    };
+
+    const assetsTrace = {
+      type: "scatter",
+      mode: "markers+text",
+      name: "Ativos Elegíveis",
+      x: activeAssets.map((a) => a.volatilidade_aa * 100),
+      y: activeAssets.map((a) => a.retorno_real_aa * 100),
+      text: activeAssets.map((a) => a.id_ativo),
+      textposition: "bottom center",
+      textfont: { size: 9, color: "#64748b" },
+      marker: { size: 8, color: "#94a3b8", opacity: 0.75 },
+      hovertemplate: "<b>%{text}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>",
+    };
+
+    const portColors = { conservadora: "#059669", equilibrada: "#2563eb", arrojada: "#dc2626" };
+    const portTraces = ["conservadora", "equilibrada", "arrojada"].map((k) => ({
+      type: "scatter",
+      mode: "markers",
+      name: PORT_LABELS[k],
+      x: [carteiras[k].volatilidade_aa * 100],
+      y: [carteiras[k].retorno_real_aa * 100],
+      marker: {
+        symbol: "star",
+        size: STATE.area2Port === k ? 18 : 13,
+        color: portColors[k],
+        line: { width: 1.5, color: "#ffffff" },
+      },
+      hovertemplate: `<b>${PORT_LABELS[k]}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>`,
+    }));
+
+    Plotly.newPlot(
+      "chart-frontier",
+      [assetsTrace, frontierTrace, ...portTraces],
+      {
+        margin: { l: 56, r: 18, t: 16, b: 48 },
+        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0" },
+        yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
+        legend: { orientation: "h", y: -0.24 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+
+    // Pesos + Contribuição Percentual de Risco (PCR) + MCR no hover
+    const selCart = carteiras[STATE.area2Port];
+    document.getElementById("weights-chart-title").textContent =
+      `Pesos & Contribuição de Risco — ${PORT_LABELS[STATE.area2Port]}`;
+
+    const eligible = reg.ativos_elegiveis
+      .map((id) => ({
+        id,
+        w: (selCart.pesos[id] || 0) * 100,
+        pcr: (selCart.contribuicao_percentual_risco[id] || 0) * 100,
+        mcr: (selCart.contribuicao_marginal_risco[id] || 0) * 100,
+      }))
+      .filter((x) => x.w > 0.05 || Math.abs(x.pcr) > 0.05)
+      .sort((a, b) => b.w - a.w);
+
+    Plotly.newPlot(
+      "chart-weights",
+      [
+        {
+          type: "bar",
+          name: "Peso Alocado (%)",
+          x: eligible.map((e) => e.id),
+          y: eligible.map((e) => e.w),
+          marker: { color: "#2563eb" },
+          customdata: eligible.map((e) => e.mcr),
+          hovertemplate: "<b>%{x}</b><br>Peso: %{y:.2f}%<br>MCR: %{customdata:.2f}% a.a.<extra></extra>",
+        },
+        {
+          type: "bar",
+          name: "Contribuição % ao Risco (PCR)",
+          x: eligible.map((e) => e.id),
+          y: eligible.map((e) => e.pcr),
+          marker: { color: "#f59e0b" },
+          customdata: eligible.map((e) => e.mcr),
+          hovertemplate: "<b>%{x}</b><br>PCR: %{y:.2f}%<br>MCR: %{customdata:.2f}% a.a.<extra></extra>",
+        },
+      ],
+      {
+        barmode: "group",
+        margin: { l: 50, r: 16, t: 16, b: 68 },
+        yaxis: { title: "Participação (%)", gridcolor: "#e2e8f0" },
+        xaxis: { tickangle: -20 },
+        legend: { orientation: "h", y: -0.28 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+
+    // Matriz de Correlação
+    const corr = reg.matriz_correlacao;
+    const textVals = corr.valores.map((row) => row.map((v) => v.toFixed(2)));
+    Plotly.newPlot(
+      "chart-corr",
+      [
+        {
+          type: "heatmap",
+          z: corr.valores,
+          x: corr.ativos,
+          y: corr.ativos,
+          zmin: -1,
+          zmax: 1,
+          colorscale: "RdBu",
+          reversescale: true,
+          text: textVals,
+          texttemplate: "%{text}",
+          textfont: { size: 10 },
+          hovertemplate: "%{x} × %{y}<br>Correlação: %{z:.3f}<extra></extra>",
+        },
+      ],
+      {
+        margin: { l: 130, r: 24, t: 16, b: 95 },
+        xaxis: { tickangle: -30 },
+        yaxis: { autorange: "reversed" },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // ÁREA 3: Cone de Monte Carlo & Probabilidade de Retorno Real Negativo
+  // ---------------------------------------------------------------------------
+  function renderArea3() {
+    const reg = getActiveRegimeData();
+    const mcAll = reg.monte_carlo;
+    const mc = mcAll[STATE.area3Port];
+    const scale = STATE.mcInitialCapital / (mc.patrimonio_base || 100);
+    const anos = mc.anos;
+    const p = mc.percentis;
+
+    const p10 = p.p10.map((v) => v * scale);
+    const p25 = p.p25.map((v) => v * scale);
+    const p50 = p.p50.map((v) => v * scale);
+    const p75 = p.p75.map((v) => v * scale);
+    const p90 = p.p90.map((v) => v * scale);
+
+    Plotly.newPlot(
+      "chart-mc-cone",
+      [
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "P90 (Otimista)",
+          x: anos,
+          y: p90,
+          line: { color: "rgba(37,99,235,0.25)", width: 1 },
+          hovertemplate: "Ano %{x}<br>P90: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Faixa P10–P90",
+          x: anos,
+          y: p10,
+          fill: "tonexty",
+          fillcolor: "rgba(37,99,235,0.12)",
+          line: { color: "rgba(37,99,235,0.25)", width: 1 },
+          hovertemplate: "Ano %{x}<br>P10: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "P75",
+          x: anos,
+          y: p75,
+          line: { color: "rgba(37,99,235,0.45)", width: 1 },
+          hovertemplate: "Ano %{x}<br>P75: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Faixa P25–P75",
+          x: anos,
+          y: p25,
+          fill: "tonexty",
+          fillcolor: "rgba(37,99,235,0.22)",
+          line: { color: "rgba(37,99,235,0.45)", width: 1 },
+          hovertemplate: "Ano %{x}<br>P25: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines+markers",
+          name: "Mediana (P50)",
+          x: anos,
+          y: p50,
+          line: { color: "#1d4ed8", width: 3 },
+          marker: { size: 5 },
+          hovertemplate: "Ano %{x}<br>Mediana Real: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Capital Inicial Real",
+          x: [0, anos[anos.length - 1]],
+          y: [STATE.mcInitialCapital, STATE.mcInitialCapital],
+          line: { color: "#dc2626", width: 1.5, dash: "dash" },
+          hoverinfo: "skip",
+        },
+      ],
+      {
+        margin: { l: 74, r: 18, t: 16, b: 48 },
+        xaxis: { title: "Anos de Acumulação", gridcolor: "#e2e8f0" },
+        yaxis: { title: "Patrimônio Real (R$)", tickprefix: "R$ ", gridcolor: "#e2e8f0" },
+        legend: { orientation: "h", y: -0.24 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+
+    // Probabilidade de retorno real negativo por ano (comparando as 3 carteiras)
+    const yearsNeg = mcAll.equilibrada.prob_negativo_por_ano.map((r) => r.ano);
+    const negTraces = [
+      { key: "conservadora", color: "#059669" },
+      { key: "equilibrada", color: "#2563eb" },
+      { key: "arrojada", color: "#dc2626" },
+    ].map(({ key, color }) => ({
+      type: "scatter",
+      mode: "lines+markers",
+      name: PORT_LABELS[key],
+      x: yearsNeg,
+      y: mcAll[key].prob_negativo_por_ano.map((r) => r.prob_retorno_real_negativo * 100),
+      line: { color, width: STATE.area3Port === key ? 3.5 : 2 },
+      marker: { size: STATE.area3Port === key ? 7 : 5 },
+      hovertemplate: `<b>${PORT_LABELS[key]}</b><br>Ano %{x}: %{y:.1f}% de chance de perda real<extra></extra>`,
+    }));
+
+    Plotly.newPlot(
+      "chart-mc-neg",
+      negTraces,
+      {
+        margin: { l: 56, r: 18, t: 16, b: 48 },
+        xaxis: { title: "Horizonte (Anos)", gridcolor: "#e2e8f0" },
+        yaxis: { title: "Prob. Retorno Real < 0 (%)", rangemode: "tozero", gridcolor: "#e2e8f0" },
+        legend: { orientation: "h", y: -0.24 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+
+    // Tabela de horizontes-chave
+    const checkpoints = [1, 2, 3, 5, 10, 15, 20].filter((y) => y <= yearsNeg.length);
+    document.getElementById("mc-prob-tbody").innerHTML = checkpoints
+      .map((ano) => {
+        const idx = ano - 1;
+        const pCons = mcAll.conservadora.prob_negativo_por_ano[idx].prob_retorno_real_negativo;
+        const pEq = mcAll.equilibrada.prob_negativo_por_ano[idx].prob_retorno_real_negativo;
+        const pArr = mcAll.arrojada.prob_negativo_por_ano[idx].prob_retorno_real_negativo;
+        const selRow = mc.prob_negativo_por_ano[idx];
+        return `
+          <tr>
+            <td><strong>Ano ${ano}</strong></td>
+            <td class="num">${fmtPct(pCons, 1)}</td>
+            <td class="num">${fmtPct(pEq, 1)}</td>
+            <td class="num ${pArr > 0.2 ? "val-neg" : ""}">${fmtPct(pArr, 1)}</td>
+            <td class="num"><strong>${fmtBRL(selRow.mediana_real * scale)}</strong></td>
+            <td class="num">${fmtBRL(selRow.p10_real * scale)}</td>
+            <td class="num">${fmtBRL(selRow.p90_real * scale)}</td>
+          </tr>`;
+      })
+      .join("");
+  }
+
+  // ---------------------------------------------------------------------------
+  // ÁREA 4: Simulador FIRE & Ciclo de Vida (100% Client-Side)
+  // ---------------------------------------------------------------------------
+  function runClientFireSim(params) {
+    const {
+      idadeAtual,
+      idadeFire,
+      expectativaVida,
+      patrimonioInicial,
+      aporteMensal,
+      gastoBase,
+      qtdFilhos,
+      idadeCacula,
+      regimeGasto,
+      muMensalReal,
+      volMensalReal,
+      nSim = 800,
+    } = params;
+
+    const totalYears = Math.max(1, expectativaVida - idadeAtual);
+    const totalMonths = totalYears * 12;
+    const z = generateGaussianMatrix(nSim, totalMonths, 42);
+
+    const idades = [];
+    const gastosSelecionados = [];
+    const gastosFixos = [];
+    for (let y = 0; y <= totalYears; y++) {
+      const idade = idadeAtual + y;
+      idades.push(idade);
+      gastosSelecionados.push(
+        gastoMensalReal(gastoBase, idade, idadeAtual, qtdFilhos, idadeCacula, regimeGasto)
+      );
+      gastosFixos.push(gastoBase);
+    }
+
+    function simulatePaths(w0, startAge, fireAge, endAge, monthlyExpenses, contrib, zArr, zOffsetMonths) {
+      const years = endAge - startAge;
+      const wealth = new Float64Array(nSim);
+      const ruined = new Uint8Array(nSim);
+      wealth.fill(w0);
+
+      const snapshots = new Array(years + 1);
+      snapshots[0] = Float64Array.from(wealth);
+
+      let mPtr = zOffsetMonths;
+      for (let y = 0; y < years; y++) {
+        const emUsufruto = startAge + y >= fireAge;
+        const gastoM = monthlyExpenses[y];
+        for (let m = 0; m < 12; m++) {
+          for (let s = 0; s < nSim; s++) {
+            const zVal = zArr[s * totalMonths + mPtr];
+            let rM = muMensalReal + volMensalReal * zVal;
+            if (rM < -0.95) rM = -0.95;
+            if (emUsufruto) {
+              if (!ruined[s]) {
+                const nextW = wealth[s] * (1 + rM) - gastoM;
+                if (nextW <= 0) {
+                  wealth[s] = 0;
+                  ruined[s] = 1;
+                } else {
+                  wealth[s] = nextW;
+                }
+              }
+            } else {
+              const nextW = wealth[s] * (1 + rM) + contrib;
+              wealth[s] = nextW > 0 ? nextW : 0;
+            }
+          }
+          mPtr++;
+        }
+        snapshots[y + 1] = Float64Array.from(wealth);
+      }
+
+      let ruinCount = 0;
+      for (let s = 0; s < nSim; s++) ruinCount += ruined[s];
+      return { ruinPct: ruinCount / nSim, snapshots };
+    }
+
+    const mainRun = simulatePaths(
+      patrimonioInicial,
+      idadeAtual,
+      idadeFire,
+      expectativaVida,
+      gastosSelecionados,
+      aporteMensal,
+      z,
+      0
+    );
+
+    const p10 = [];
+    const p50 = [];
+    const p90 = [];
+    for (let y = 0; y <= totalYears; y++) {
+      const sorted = Array.from(mainRun.snapshots[y]).sort((a, b) => a - b);
+      p10.push(percentileSorted(sorted, 10));
+      p50.push(percentileSorted(sorted, 50));
+      p90.push(percentileSorted(sorted, 90));
+    }
+
+    const idxFire = Math.min(Math.max(0, idadeFire - idadeAtual), totalYears);
+    const patrimonioNoFire = p50[idxFire];
+
+    // SWR (Taxa Segura de Retirada com risco de ruína <= 5% durante o usufruto)
+    const anosUsufruto = Math.max(1, expectativaVida - idadeFire);
+    const shapeFactors = [];
+    for (let y = idxFire; y < totalYears; y++) {
+      shapeFactors.push(gastosSelecionados[y] / gastoBase);
+    }
+
+    let lo = 0.005;
+    let hi = 0.15;
+    for (let iter = 0; iter < 18; iter++) {
+      const mid = 0.5 * (lo + hi);
+      const testExpenses = shapeFactors.map((f) => (mid / 12) * f);
+      const res = simulatePaths(
+        1.0,
+        idadeFire,
+        idadeFire,
+        expectativaVida,
+        testExpenses,
+        0,
+        z,
+        idxFire * 12
+      );
+      if (res.ruinPct <= 0.05) lo = mid;
+      else hi = mid;
+    }
+    const swrAnual = lo;
+
+    // Renda Perpétua vs. Consumo Programado do Principal (mensal em R$ reais)
+    const rRealM = Math.max(muMensalReal, 0);
+    const monthsUsufruto = anosUsufruto * 12;
+    const rendaPerpetua = patrimonioNoFire * rRealM;
+    const rendaConsumoPrincipal =
+      rRealM > 1e-9
+        ? patrimonioNoFire * (rRealM / (1 - Math.pow(1 + rRealM, -monthsUsufruto)))
+        : patrimonioNoFire / monthsUsufruto;
+
+    return {
+      idades,
+      p10,
+      p50,
+      p90,
+      gastosSelecionados,
+      gastosFixos,
+      riscoRuina: mainRun.ruinPct,
+      swrAnual,
+      patrimonioNoFire,
+      gastoInicioFire: gastosSelecionados[idxFire],
+      rendaPerpetua,
+      rendaConsumoPrincipal,
+    };
+  }
+
+  function renderFireEducationalSection() {
+    const edu = STATE.data.fire_config.embasamento_empirico || [];
+    document.getElementById("fire-edu-cards").innerHTML = edu
+      .map(
+        (item) => `
+        <div class="edu-card">
+          <h4>${item.autor}</h4>
+          <div class="edu-work">${item.obra}</div>
+          <p>${item.resumo}</p>
+        </div>`
+      )
+      .join("");
+  }
+
+  function renderArea4() {
+    const portKey = document.getElementById("fire-portfolio").value;
+    const cart = getActiveRegimeData().carteiras[portKey];
+
+    let idadeAtual = parseInt(document.getElementById("fire-idade-atual").value, 10) || 35;
+    let idadeFire = parseInt(document.getElementById("fire-idade-alvo").value, 10) || 55;
+    let expectativaVida = parseInt(document.getElementById("fire-expectativa").value, 10) || 95;
+    const patrimonioInicial = Math.max(0, parseFloat(document.getElementById("fire-patrimonio").value) || 0);
+    const aporteMensal = Math.max(0, parseFloat(document.getElementById("fire-aporte").value) || 0);
+    const gastoBase = Math.max(100, parseFloat(document.getElementById("fire-gasto-base").value) || 10000);
+    const qtdFilhos = parseInt(document.getElementById("fire-qtd-filhos").value, 10) || 0;
+    const caculaInput = document.getElementById("fire-idade-cacula");
+    caculaInput.disabled = qtdFilhos === 0;
+    const idadeCacula = Math.max(0, parseInt(caculaInput.value, 10) || 0);
+
+    // Garante consistência dos limites de idade
+    if (expectativaVida <= idadeAtual + 1) expectativaVida = idadeAtual + 2;
+    if (idadeFire < idadeAtual) idadeFire = idadeAtual;
+    if (idadeFire >= expectativaVida) idadeFire = expectativaVida - 1;
+
+    // Mensagem de gatilho do Ninho Vazio
+    const noteEl = document.getElementById("fire-empty-nest-note");
+    if (qtdFilhos === 0) {
+      noteEl.textContent = "Sem dependentes cadastrados: adicional de filhos = 0% em todo o horizonte.";
+    } else {
+      const idadeNinhoVazio = idadeAtual + Math.max(0, 23 - idadeCacula);
+      const addLabel = qtdFilhos === 1 ? "+25%" : qtdFilhos === 2 ? "+45%" : "+60%";
+      if (idadeCacula >= 23) {
+        noteEl.textContent = `Filho mais novo já tem ${idadeCacula} anos (≥ 23): gatilho de Ninho Vazio já ativo (adicional 0%).`;
+      } else {
+        noteEl.textContent = `Adicional de ${addLabel} ativo até seus ${idadeNinhoVazio} anos (quando o caçula completar 23 anos — Ninho Vazio automático).`;
+      }
+    }
+
+    const sim = runClientFireSim({
+      idadeAtual,
+      idadeFire,
+      expectativaVida,
+      patrimonioInicial,
+      aporteMensal,
+      gastoBase,
+      qtdFilhos,
+      idadeCacula,
+      regimeGasto: STATE.fireRegime,
+      muMensalReal: cart.mu_mensal_real,
+      volMensalReal: cart.vol_mensal_real,
+      nSim: 800,
+    });
+
+    const ruinCls =
+      sim.riscoRuina <= 0.05 ? "kpi-ok" : sim.riscoRuina <= 0.15 ? "kpi-warn" : "kpi-danger";
+
+    document.getElementById("fire-kpi-cards").innerHTML = `
+      <div class="kpi-card ${ruinCls}">
+        <div class="kpi-label">Risco de Falência / Ruína</div>
+        <div class="kpi-value">${fmtPct(sim.riscoRuina, 1)}</div>
+        <div class="kpi-sub">Meta prudente: ≤ 5,0% até ${expectativaVida} anos</div>
+      </div>
+      <div class="kpi-card kpi-accent">
+        <div class="kpi-label">Taxa Segura de Retirada (SWR)</div>
+        <div class="kpi-value">${fmtPct(sim.swrAnual, 2)} a.a.</div>
+        <div class="kpi-sub">Retirada inicial segura (≤ 5% ruína)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Renda Perpétua vs. Consumo Principal</div>
+        <div class="kpi-value">${fmtBRL(sim.rendaPerpetua)}/m</div>
+        <div class="kpi-sub">Consumindo principal: <strong>${fmtBRL(sim.rendaConsumoPrincipal)}/m</strong></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Patrimônio Mediano aos ${idadeFire} anos</div>
+        <div class="kpi-value">${fmtBRL(sim.patrimonioNoFire)}</div>
+        <div class="kpi-sub">Gasto real no 1º ano FIRE: ${fmtBRL(sim.gastoInicioFire)}/m</div>
+      </div>
+    `;
+
+    // Gráfico sincronizado: Patrimônio (P10, P50, P90) no subplot superior + Gasto Mensal no subplot inferior
+    const shapes = [
+      {
+        type: "line",
+        x0: idadeFire,
+        x1: idadeFire,
+        y0: 0,
+        y1: 1,
+        yref: "paper",
+        line: { color: "#059669", width: 2, dash: "dot" },
+      },
+    ];
+    const annotations = [
+      {
+        x: idadeFire,
+        y: 1.02,
+        yref: "paper",
+        text: `FIRE (${idadeFire}a)`,
+        showarrow: false,
+        font: { size: 11, color: "#059669", weight: "bold" },
+      },
+    ];
+
+    if (qtdFilhos > 0 && idadeCacula < 23) {
+      const emptyNestAge = idadeAtual + (23 - idadeCacula);
+      if (emptyNestAge > idadeAtual && emptyNestAge < expectativaVida) {
+        shapes.push({
+          type: "line",
+          x0: emptyNestAge,
+          x1: emptyNestAge,
+          y0: 0,
+          y1: 1,
+          yref: "paper",
+          line: { color: "#d97706", width: 1.5, dash: "dash" },
+        });
+        annotations.push({
+          x: emptyNestAge,
+          y: 0.34,
+          yref: "paper",
+          text: `Ninho Vazio (${emptyNestAge}a)`,
+          showarrow: false,
+          font: { size: 10, color: "#d97706" },
+        });
+      }
+    }
+
+    Plotly.newPlot(
+      "chart-fire-sync",
+      [
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Patrimônio P90",
+          x: sim.idades,
+          y: sim.p90,
+          yaxis: "y",
+          line: { color: "rgba(37,99,235,0.28)", width: 1 },
+          hovertemplate: "Idade %{x}a<br>P90: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Faixa P10–P90",
+          x: sim.idades,
+          y: sim.p10,
+          yaxis: "y",
+          fill: "tonexty",
+          fillcolor: "rgba(37,99,235,0.14)",
+          line: { color: "#dc2626", width: 1.5, dash: "dot" },
+          hovertemplate: "Idade %{x}a<br>P10 (Estresse): R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Patrimônio Mediano (P50)",
+          x: sim.idades,
+          y: sim.p50,
+          yaxis: "y",
+          line: { color: "#1d4ed8", width: 3 },
+          hovertemplate: "Idade %{x}a<br>Mediana: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: STATE.fireRegime === "ciclo_vida" ? "Gasto Real (Ciclo de Vida)" : "Gasto Real (Fixo)",
+          x: sim.idades,
+          y: sim.gastosSelecionados,
+          yaxis: "y2",
+          line: { color: "#d97706", width: 3, shape: "hv" },
+          fill: "tozeroy",
+          fillcolor: "rgba(217,119,6,0.12)",
+          hovertemplate: "Idade %{x}a<br>Gasto Mensal: R$ %{y:,.0f}<extra></extra>",
+        },
+        {
+          type: "scatter",
+          mode: "lines",
+          name: "Referência Gasto Fixo",
+          x: sim.idades,
+          y: sim.gastosFixos,
+          yaxis: "y2",
+          line: { color: "#64748b", width: 1.5, dash: "dash" },
+          hovertemplate: "Idade %{x}a<br>Fixo: R$ %{y:,.0f}<extra></extra>",
+        },
+      ],
+      {
+        margin: { l: 78, r: 22, t: 28, b: 48 },
+        xaxis: { title: "Idade (Anos)", gridcolor: "#e2e8f0" },
+        yaxis: {
+          domain: [0.38, 1.0],
+          title: "Patrimônio Real (R$)",
+          tickprefix: "R$ ",
+          gridcolor: "#e2e8f0",
+        },
+        yaxis2: {
+          domain: [0.0, 0.3],
+          title: "Gasto/Mês (R$)",
+          tickprefix: "R$ ",
+          gridcolor: "#e2e8f0",
+          rangemode: "tozero",
+        },
+        shapes,
+        annotations,
+        legend: { orientation: "h", y: -0.15 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+      },
+      PLOT_CONFIG
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wiring de Eventos
+  // ---------------------------------------------------------------------------
+  function syncMiniTabs(containerId, activePort) {
+    document.querySelectorAll(`#${containerId} .mini-tab`).forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.port === activePort);
+    });
+  }
+
+  function renderAllAreas() {
+    updateRegimeBadges();
+    renderArea1();
+    renderArea2();
+    renderArea3();
+    renderArea4();
+  }
+
+  function bindEvents() {
+    // Seletor Global Com Imóveis / Sem Imóveis
+    document.querySelectorAll("[data-regime]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.regime = btn.dataset.regime;
+        document.querySelectorAll("[data-regime]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.regime === STATE.regime)
+        );
+        renderAllAreas();
+      });
+    });
+
+    // Ordenação Tabela Área 1
+    document.querySelectorAll("#assets-table thead th[data-sort]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const col = th.dataset.sort;
+        if (STATE.sortCol === col) {
+          STATE.sortAsc = !STATE.sortAsc;
+        } else {
+          STATE.sortCol = col;
+          STATE.sortAsc = col === "nome" || col === "classe";
+        }
+        renderAssetsTable();
+      });
+    });
+
+    // Tabs Área 2
+    document.querySelectorAll("#area2-portfolio-tabs .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.area2Port = btn.dataset.port;
+        syncMiniTabs("area2-portfolio-tabs", STATE.area2Port);
+        renderArea2();
+      });
+    });
+
+    // Tabs e Capital Área 3
+    document.querySelectorAll("#area3-portfolio-tabs .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.area3Port = btn.dataset.port;
+        syncMiniTabs("area3-portfolio-tabs", STATE.area3Port);
+        renderArea3();
+      });
+    });
+
+    document.getElementById("mc-initial-capital").addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value);
+      if (Number.isFinite(val) && val > 0) {
+        STATE.mcInitialCapital = val;
+        renderArea3();
+      }
+    });
+
+    // Seletor Ciclo de Vida vs. Gasto Fixo (Área 4)
+    document.querySelectorAll("[data-fire-regime]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.fireRegime = btn.dataset.fireRegime;
+        document.querySelectorAll("[data-fire-regime]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.fireRegime === STATE.fireRegime)
+        );
+        renderArea4();
+      });
+    });
+
+    // Inputs interativos FIRE (recalculam em tempo real)
+    [
+      "fire-portfolio",
+      "fire-idade-atual",
+      "fire-idade-alvo",
+      "fire-expectativa",
+      "fire-patrimonio",
+      "fire-aporte",
+      "fire-gasto-base",
+      "fire-qtd-filhos",
+      "fire-idade-cacula",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener("input", renderArea4);
+      el.addEventListener("change", renderArea4);
+    });
+  }
+
+  async function init() {
+    try {
+      STATE.data = await loadDashboardData();
+      bindEvents();
+      renderMacroCards();
+      renderFireEducationalSection();
+      renderAllAreas();
+    } catch (err) {
+      const box = document.getElementById("load-error");
+      box.textContent = err.message || String(err);
+      box.classList.remove("hidden");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
