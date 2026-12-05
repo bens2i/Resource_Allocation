@@ -92,8 +92,12 @@ def compute_monthly_real_returns(
     return res
 
 
-def compute_macro_summary(macro_mensal: pd.DataFrame, ir_cdi_ref: float = 0.15) -> dict[str, float]:
-    """Calcula indicadores macro de 12 meses e anualizados da janela completa."""
+def compute_macro_summary(
+    macro_mensal: pd.DataFrame,
+    ir_cdi_ref: float = 0.15,
+    bcb_data: dict[str, pd.DataFrame] | None = None,
+) -> dict[str, float | int | str]:
+    """Calcula indicadores macro vigentes (último pregão BCB), 12m e anualizados de 10 anos."""
     if macro_mensal.empty:
         raise ValueError("macro_mensal vazio.")
 
@@ -102,7 +106,14 @@ def compute_macro_summary(macro_mensal: pd.DataFrame, ir_cdi_ref: float = 0.15) 
     igpm_12m = float(np.prod(1.0 + tail12["igpm"].to_numpy(dtype=float)) - 1.0)
     selic_12m = float(np.prod(1.0 + tail12["selic"].to_numpy(dtype=float)) - 1.0)
     cdi_12m = float(np.prod(1.0 + tail12["cdi"].to_numpy(dtype=float)) - 1.0)
+
+    # Taxas vigentes e Dólar PTAX a partir do último registro diário do BCB (evita defasagem do IPCA)
+    selic_atual_aa = selic_12m
+    selic_data_ref = str(macro_mensal.index[-1].date())
+    cdi_atual_aa = cdi_12m
+    cdi_data_ref = str(macro_mensal.index[-1].date())
     ptax_atual = float(macro_mensal["ptax_nivel"].iloc[-1])
+    ptax_data_ref = str(macro_mensal.index[-1].date())
 
     if len(macro_mensal) >= 13:
         ptax_var_12m = float(
@@ -111,7 +122,27 @@ def compute_macro_summary(macro_mensal: pd.DataFrame, ir_cdi_ref: float = 0.15) 
     else:
         ptax_var_12m = float(np.prod(1.0 + tail12["ptax_var"].to_numpy(dtype=float)) - 1.0)
 
-    juros_reais_12m = compute_real_return_fisher(selic_12m, ipca_12m)
+    if bcb_data:
+        if "selic" in bcb_data and not bcb_data["selic"].empty:
+            s_daily = bcb_data["selic"]["valor"].astype(float).sort_index()
+            last_selic_d = float(s_daily.iloc[-1]) / 100.0
+            selic_atual_aa = float((1.0 + last_selic_d) ** 252 - 1.0)
+            selic_data_ref = str(s_daily.index[-1].date())
+        if "cdi" in bcb_data and not bcb_data["cdi"].empty:
+            c_daily = bcb_data["cdi"]["valor"].astype(float).sort_index()
+            last_cdi_d = float(c_daily.iloc[-1]) / 100.0
+            cdi_atual_aa = float((1.0 + last_cdi_d) ** 252 - 1.0)
+            cdi_data_ref = str(c_daily.index[-1].date())
+        if "ptax" in bcb_data and not bcb_data["ptax"].empty:
+            p_daily = bcb_data["ptax"]["valor"].astype(float).sort_index()
+            ptax_atual = float(p_daily.iloc[-1])
+            ptax_data_ref = str(p_daily.index[-1].date())
+            one_year_ago = p_daily.index[-1] - pd.DateOffset(years=1)
+            prev_slice = p_daily[p_daily.index <= one_year_ago]
+            if not prev_slice.empty and float(prev_slice.iloc[-1]) > 0:
+                ptax_var_12m = float(ptax_atual / float(prev_slice.iloc[-1]) - 1.0)
+
+    juros_reais_12m = compute_real_return_fisher(selic_atual_aa, ipca_12m)
 
     ipca_aa = annualize_return(macro_mensal["ipca"])
     igpm_aa = annualize_return(macro_mensal["igpm"])
@@ -123,9 +154,14 @@ def compute_macro_summary(macro_mensal: pd.DataFrame, ir_cdi_ref: float = 0.15) 
     return {
         "ipca_12m": ipca_12m,
         "igpm_12m": igpm_12m,
+        "selic_atual_aa": selic_atual_aa,
+        "selic_data_ref": selic_data_ref,
         "selic_12m": selic_12m,
+        "cdi_atual_aa": cdi_atual_aa,
+        "cdi_data_ref": cdi_data_ref,
         "cdi_12m": cdi_12m,
         "ptax_atual": ptax_atual,
+        "ptax_data_ref": ptax_data_ref,
         "ptax_var_12m": ptax_var_12m,
         "juros_reais_12m": juros_reais_12m,
         "ipca_aa": ipca_aa,

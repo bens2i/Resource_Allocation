@@ -59,7 +59,7 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
     ativos_meta = aligned["ativos_meta"]
 
     logger.info("4/6 Calculando indicadores macro e métricas de risco/retorno por ativo...")
-    macro_summary = compute_macro_summary(macro_mensal)
+    macro_summary = compute_macro_summary(macro_mensal, bcb_data=bcb_data)
     metrics_df = compute_all_assets_metrics(
         retornos_individuais=retornos_individuais,
         macro_mensal=macro_mensal,
@@ -71,6 +71,7 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         retornos_alinhados=retornos_alinhados,
         macro_mensal=macro_mensal,
         ativos_meta=ativos_meta,
+        retornos_individuais=retornos_individuais,
     )
     mc_cfg = config["monte_carlo"]
     monte_carlo_results = run_monte_carlo_all_regimes(
@@ -92,6 +93,8 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         monte_carlo_results=monte_carlo_results,
         fire_config=fire_config,
         meses_alinhados=len(retornos_alinhados),
+        macro_mensal=macro_mensal,
+        retornos_individuais=retornos_individuais,
     )
     export_outputs(
         metrics_df=metrics_df,

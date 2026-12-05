@@ -31,19 +31,26 @@ def simulate_portfolio_monte_carlo(
     horizonte_anos: int = 20,
     seed: int = 42,
     patrimonio_inicial: float = 100.0,
+    mu_mensal_override: np.ndarray | None = None,
+    cov_mensal_override: np.ndarray | None = None,
+    asset_ids_override: list[str] | None = None,
 ) -> dict[str, Any]:
     """Projeta a acumulação real de um portfólio via Monte Carlo multivariado (Cholesky).
 
     Retorna percentis (P10, P25, P50, P75, P90) em base real e a probabilidade
     de retorno real acumulado negativo por ano (evidenciando risco de curto prazo).
     """
-    asset_ids = list(real_returns_df.columns)
+    asset_ids = list(asset_ids_override) if asset_ids_override is not None else list(real_returns_df.columns)
     w = np.array([float(weights.get(aid, 0.0)) for aid in asset_ids], dtype=float)
     if abs(float(np.sum(w)) - 1.0) >= 1e-6:
         raise ValueError(f"Soma dos pesos no Monte Carlo difere de 1.0: {np.sum(w)}")
 
-    mu_m = real_returns_df.mean(axis=0).to_numpy(dtype=float)
-    cov_m = real_returns_df.cov(ddof=1).to_numpy(dtype=float)
+    if mu_mensal_override is not None and cov_mensal_override is not None:
+        mu_m = np.asarray(mu_mensal_override, dtype=float)
+        cov_m = np.asarray(cov_mensal_override, dtype=float)
+    else:
+        mu_m = real_returns_df[asset_ids].mean(axis=0).to_numpy(dtype=float)
+        cov_m = real_returns_df[asset_ids].cov(ddof=1).to_numpy(dtype=float)
     if not (np.isfinite(mu_m).all() and np.isfinite(cov_m).all()):
         raise ValueError("Parâmetros do Monte Carlo contêm NaN ou Inf.")
 
@@ -122,7 +129,16 @@ def run_monte_carlo_all_regimes(
     output: dict[str, Any] = {}
     for regime in ("com_imoveis", "sem_imoveis"):
         output[regime] = {}
-        carteiras = opt_results[regime]["carteiras"]
+        reg_data = opt_results[regime]
+        carteiras = reg_data["carteiras"]
+        elig_ids = reg_data.get("ativos_elegiveis", list(real_returns_matrix.columns))
+        mu_map = reg_data.get("mu_mensal_map")
+        cov_mat = reg_data.get("cov_mensal_matrix")
+        mu_vec = (
+            np.array([mu_map[aid] for aid in elig_ids], dtype=float)
+            if mu_map is not None
+            else None
+        )
         for idx, (nome_cart, cart_data) in enumerate(carteiras.items()):
             output[regime][nome_cart] = simulate_portfolio_monte_carlo(
                 real_returns_df=real_returns_matrix,
@@ -131,5 +147,8 @@ def run_monte_carlo_all_regimes(
                 horizonte_anos=horizonte_anos,
                 seed=seed + idx,  # determinístico por carteira
                 patrimonio_inicial=100.0,
+                mu_mensal_override=mu_vec,
+                cov_mensal_override=cov_mat,
+                asset_ids_override=elig_ids if (mu_vec is not None and cov_mat is not None) else None,
             )
     return output

@@ -27,11 +27,20 @@ from src.analytics.risk import (
 
 def _clean_weights(w: np.ndarray) -> np.ndarray:
     """Remove ruído numérico negativo e normaliza pesos para soma exata = 1.0."""
-    w_clean = np.where(w < 1e-8, 0.0, w)
+    w_clean = np.where(w < 1e-6, 0.0, w)
     total = float(np.sum(w_clean))
     if total <= 0.0:
         return np.ones_like(w_clean) / len(w_clean)
     return w_clean / total
+
+
+def _project_psd(mat: np.ndarray, min_eig: float = 1e-8) -> np.ndarray:
+    """Projeta matriz simétrica para a matriz semidefinida positiva mais próxima."""
+    sym = 0.5 * (mat + mat.T)
+    eigvals, eigvecs = np.linalg.eigh(sym)
+    eigvals_clipped = np.maximum(eigvals, min_eig)
+    psd = eigvecs @ np.diag(eigvals_clipped) @ eigvecs.T
+    return 0.5 * (psd + psd.T)
 
 
 def build_net_real_returns_matrix(
@@ -53,8 +62,26 @@ def build_net_real_returns_matrix(
     return df
 
 
+def build_full_real_returns_panel(
+    retornos_individuais: dict[str, pd.Series],
+    macro_mensal: pd.DataFrame,
+    ativos_meta: dict[str, dict[str, Any]],
+    asset_order: list[str],
+) -> pd.DataFrame:
+    """Constrói painel de retornos reais líquidos preservando até 120 meses por ativo."""
+    cols: dict[str, pd.Series] = {}
+    for aid in asset_order:
+        s = retornos_individuais[aid]
+        common = s.index.intersection(macro_mensal.index)
+        ir = float(ativos_meta[aid]["aliquota_ir"])
+        r_liq = compute_net_monthly_returns(s.loc[common], ir)
+        cols[aid] = compute_monthly_real_returns(r_liq, macro_mensal.loc[common, "ipca"])
+    panel = pd.DataFrame(cols, index=macro_mensal.index)
+    return panel
+
+
 def _safe_correlation_matrix(df: pd.DataFrame) -> pd.DataFrame:
-    corr = df.corr()
+    corr = df.corr(min_periods=12)
     corr = corr.fillna(0.0)
     vals = corr.to_numpy(dtype=float).copy()
     np.fill_diagonal(vals, 1.0)
@@ -65,11 +92,28 @@ def _safe_correlation_matrix(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _solve_min_variance(cov_ann: np.ndarray, target_return: float | None = None, mu_ann: np.ndarray | None = None) -> np.ndarray:
+def _safe_pairwise_covariance(df: pd.DataFrame) -> np.ndarray:
+    """Calcula covariância mensal par-a-par preservando janela máxima de cada par + PSD."""
+    cov_df = df.cov(min_periods=12).fillna(0.0)
+    cov_raw = cov_df.to_numpy(dtype=float, copy=True)
+    # Garante variância individual correta na diagonal
+    for i, col in enumerate(df.columns):
+        s = df[col].dropna()
+        cov_raw[i, i] = float(s.var(ddof=1)) if len(s) > 1 else 1e-8
+    return _project_psd(cov_raw, min_eig=1e-9)
+
+
+def _solve_min_variance(
+    cov_ann: np.ndarray,
+    target_return: float | None = None,
+    mu_ann: np.ndarray | None = None,
+    max_weight: float = 1.0,
+) -> np.ndarray:
     n = cov_ann.shape[0]
+    cap = max(max_weight, 1.0 / n + 1e-6)
     reg_cov = cov_ann + np.eye(n) * 1e-9
     x0 = np.ones(n, dtype=float) / n
-    bounds = [(0.0, 1.0)] * n
+    bounds = [(0.0, cap)] * n
     constraints: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
     if target_return is not None and mu_ann is not None:
         constraints.append({"type": "eq", "fun": lambda w: float(np.dot(w, mu_ann) - target_return)})
@@ -87,23 +131,36 @@ def _solve_min_variance(cov_ann: np.ndarray, target_return: float | None = None,
         jac=jac,
         bounds=bounds,
         constraints=constraints,
-        options={"ftol": 1e-12, "maxiter": 500},
+        options={"ftol": 1e-12, "maxiter": 600},
     )
     if res.success and np.isfinite(res.x).all():
         return _clean_weights(res.x)
-    # Fallback determinístico por aproximação se target_return estiver na borda extrema
+
+    # Fallback: minimiza desvio do retorno alvo sob restrição de teto
     if target_return is not None and mu_ann is not None:
-        idx_max = int(np.argmax(mu_ann))
+        order = np.argsort(mu_ann)[::-1]
         w = np.zeros(n, dtype=float)
-        w[idx_max] = 1.0
-        return w
+        rem = 1.0
+        for idx in order:
+            alloc = min(cap, rem)
+            w[idx] = alloc
+            rem -= alloc
+            if rem <= 1e-9:
+                break
+        return _clean_weights(w)
     return x0
 
 
-def _solve_max_sharpe(mu_ann: np.ndarray, cov_ann: np.ndarray, rf_real: float) -> np.ndarray:
+def _solve_max_sharpe(
+    mu_ann: np.ndarray,
+    cov_ann: np.ndarray,
+    rf_real: float,
+    max_weight: float = 1.0,
+) -> np.ndarray:
     n = len(mu_ann)
+    cap = max(max_weight, 1.0 / n + 1e-6)
     reg_cov = cov_ann + np.eye(n) * 1e-9
-    bounds = [(0.0, 1.0)] * n
+    bounds = [(0.0, cap)] * n
     constraints = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
 
     def neg_sharpe(w: np.ndarray) -> float:
@@ -114,13 +171,12 @@ def _solve_max_sharpe(mu_ann: np.ndarray, cov_ann: np.ndarray, rf_real: float) -
     best_w = np.ones(n, dtype=float) / n
     best_val = neg_sharpe(best_w)
 
-    # Multi-start determinístico: igualmente ponderado, mínima variância e vértices de maior retorno
-    starts = [best_w, _solve_min_variance(cov_ann)]
-    top_idx = np.argsort(mu_ann)[::-1][: min(3, n)]
+    starts = [best_w, _solve_min_variance(cov_ann, max_weight=cap)]
+    top_idx = np.argsort(mu_ann)[::-1][: min(4, n)]
     for idx in top_idx:
-        v = np.zeros(n, dtype=float)
-        v[idx] = 0.8
-        v += 0.2 / n
+        v = np.full(n, (1.0 - min(cap, 0.5)) / max(n - 1, 1), dtype=float)
+        v[idx] = min(cap, 0.5)
+        v = v / np.sum(v)
         starts.append(v)
 
     for x0 in starts:
@@ -130,7 +186,7 @@ def _solve_max_sharpe(mu_ann: np.ndarray, cov_ann: np.ndarray, rf_real: float) -
             method="SLSQP",
             bounds=bounds,
             constraints=constraints,
-            options={"ftol": 1e-12, "maxiter": 500},
+            options={"ftol": 1e-12, "maxiter": 600},
         )
         if res.success and np.isfinite(res.x).all():
             w_cand = _clean_weights(res.x)
@@ -146,30 +202,36 @@ def _compute_portfolio_stats(
     weights_sub: np.ndarray,
     eligible_ids: list[str],
     all_ids: list[str],
-    real_returns_sub: pd.DataFrame,
+    real_returns_aligned_sub: pd.DataFrame,
+    mu_mensal_sub: np.ndarray,
+    cov_mensal_sub: np.ndarray,
     cdi_real_m: pd.Series,
     rf_real_aa: float,
-    cov_ann_sub: np.ndarray,
 ) -> dict[str, Any]:
+    cov_ann_sub = cov_mensal_sub * 12.0
+    mu_p_m = float(np.dot(weights_sub, mu_mensal_sub))
+    var_p_m = float(max(weights_sub @ cov_mensal_sub @ weights_sub, 0.0))
+    vol_p_m = float(np.sqrt(var_p_m))
+    vol_ann = float(np.sqrt(max(weights_sub @ cov_ann_sub @ weights_sub, 0.0)))
+    # Retorno composto anualizado consistente com a janela completa de 10 anos
+    ret_real_aa = float((1.0 + mu_p_m) ** 12.0 - 1.0)
+
+    # Série histórica realizada na interseção para drawdown, VaR, CVaR e downside
     port_m = pd.Series(
-        real_returns_sub.to_numpy(dtype=float) @ weights_sub,
-        index=real_returns_sub.index,
+        real_returns_aligned_sub.to_numpy(dtype=float) @ weights_sub,
+        index=real_returns_aligned_sub.index,
     )
-    ret_real_aa = annualize_return(port_m)
-    vol_aa = compute_volatility_aa(port_m)
     downside_aa = compute_downside_deviation_aa(port_m, cdi_real_m)
     max_dd, tempo_rec = compute_drawdown_stats(port_m)
     var_95, cvar_95 = compute_var_cvar_95(port_m)
-    sharpe = compute_sharpe_ratio(ret_real_aa, rf_real_aa, vol_aa)
+    sharpe = compute_sharpe_ratio(ret_real_aa, rf_real_aa, vol_ann)
     sortino = compute_sortino_ratio(ret_real_aa, rf_real_aa, downside_aa)
 
     # Contribuição Marginal de Risco (MCR) e Percentual (PCR)
-    port_var_ann = float(max(weights_sub @ cov_ann_sub @ weights_sub, 0.0))
-    port_vol_cov = float(np.sqrt(port_var_ann))
-    if port_vol_cov > 1e-12:
-        mcr_sub = (cov_ann_sub @ weights_sub) / port_vol_cov
+    if vol_ann > 1e-12:
+        mcr_sub = (cov_ann_sub @ weights_sub) / vol_ann
         rc_sub = weights_sub * mcr_sub
-        pcr_sub = rc_sub / port_vol_cov
+        pcr_sub = rc_sub / vol_ann
     else:
         mcr_sub = np.zeros_like(weights_sub)
         pcr_sub = np.zeros_like(weights_sub)
@@ -186,7 +248,7 @@ def _compute_portfolio_stats(
     return {
         "pesos": full_weights,
         "retorno_real_aa": float(ret_real_aa),
-        "volatilidade_aa": float(vol_aa),
+        "volatilidade_aa": float(vol_ann),
         "downside_deviation_aa": float(downside_aa),
         "sharpe_ratio": float(sharpe),
         "sortino_ratio": float(sortino),
@@ -194,8 +256,8 @@ def _compute_portfolio_stats(
         "tempo_recuperacao_meses": int(tempo_rec),
         "var_95_mensal": float(var_95),
         "cvar_95_mensal": float(cvar_95),
-        "mu_mensal_real": float(port_m.mean()),
-        "vol_mensal_real": float(port_m.std(ddof=1)) if len(port_m) > 1 else 0.0,
+        "mu_mensal_real": float(mu_p_m),
+        "vol_mensal_real": float(vol_p_m),
         "contribuicao_marginal_risco": full_mcr,
         "contribuicao_percentual_risco": full_pcr,
     }
@@ -206,10 +268,11 @@ def optimize_regime(
     macro_mensal: pd.DataFrame,
     ativos_meta: dict[str, dict[str, Any]],
     include_real_estate: bool,
+    real_returns_full: pd.DataFrame | None = None,
     n_frontier_points: int = 25,
     ir_cdi_ref: float = 0.15,
 ) -> dict[str, Any]:
-    """Executa otimização de Markowitz para um regime ('com_imoveis' ou 'sem_imoveis')."""
+    """Executa otimização de Markowitz preservando o histórico de até 10 anos por ativo."""
     all_ids = list(real_returns_aligned.columns)
     if include_real_estate:
         eligible_ids = list(all_ids)
@@ -221,52 +284,89 @@ def optimize_regime(
     if len(eligible_ids) < 2:
         raise ValueError("São necessários ao menos 2 ativos elegíveis para otimização de portfólio.")
 
-    sub_df = real_returns_aligned[eligible_ids]
-    common = sub_df.index.intersection(macro_mensal.index)
-    sub_df = sub_df.loc[common]
+    aligned_sub = real_returns_aligned[eligible_ids]
+    common = aligned_sub.index.intersection(macro_mensal.index)
+    aligned_sub = aligned_sub.loc[common]
 
-    cdi_m = macro_mensal.loc[common, "cdi"]
-    ipca_m = macro_mensal.loc[common, "ipca"]
-    cdi_liq_m = compute_net_monthly_returns(cdi_m, ir_cdi_ref)
-    cdi_real_m = compute_monthly_real_returns(cdi_liq_m, ipca_m)
-    rf_real_aa = compute_real_return_fisher(
-        compute_net_annual_return(annualize_return(cdi_m), ir_cdi_ref),
-        annualize_return(ipca_m),
+    # Painel completo (até 120 meses por ativo) para estimar mu e covariância sem truncar 10 anos
+    est_panel = (
+        real_returns_full[eligible_ids]
+        if real_returns_full is not None
+        else aligned_sub
     )
 
-    mu_mensal = sub_df.mean(axis=0).to_numpy(dtype=float)
+    cdi_m_full = macro_mensal["cdi"]
+    ipca_m_full = macro_mensal["ipca"]
+    rf_real_aa = compute_real_return_fisher(
+        compute_net_annual_return(annualize_return(cdi_m_full), ir_cdi_ref),
+        annualize_return(ipca_m_full),
+    )
+
+    cdi_m_common = macro_mensal.loc[common, "cdi"]
+    ipca_m_common = macro_mensal.loc[common, "ipca"]
+    cdi_real_common = compute_monthly_real_returns(
+        compute_net_monthly_returns(cdi_m_common, ir_cdi_ref), ipca_m_common
+    )
+
+    mu_mensal = np.array(
+        [float(est_panel[aid].dropna().mean()) for aid in eligible_ids],
+        dtype=float,
+    )
     mu_ann = (1.0 + mu_mensal) ** 12.0 - 1.0
-    cov_mensal = sub_df.cov(ddof=1).to_numpy(dtype=float)
+    cov_mensal = _safe_pairwise_covariance(est_panel)
     cov_ann = cov_mensal * 12.0
 
     if not (np.isfinite(mu_ann).all() and np.isfinite(cov_ann).all()):
         raise ValueError("Vetor de retornos esperados ou matriz de covariância contém NaN/Inf.")
 
-    # 1. Carteira Conservadora (Mínima Variância)
-    w_min_var = _solve_min_variance(cov_ann)
+    # Teto de diversificação realista para evitar concentração em um único ativo
+    n_elig = len(eligible_ids)
+    cap_eq = 0.35 if n_elig >= 5 else 1.0
+    cap_arr = 0.25 if n_elig >= 6 else (0.40 if n_elig >= 4 else 1.0)
+
+    # 1. Carteira Conservadora (Mínima Variância — foco em preservação de capital e baixa oscilação)
+    w_min_var = _solve_min_variance(cov_ann, max_weight=0.45 if n_elig >= 4 else 1.0)
     ret_min_var = float(np.dot(w_min_var, mu_ann))
 
-    # 2. Carteira Equilibrada (Máximo Sharpe)
-    w_max_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa)
+    # 2. Carteira Equilibrada (Máximo Sharpe Diversificada — melhor retorno real ajustado ao risco)
+    w_max_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa, max_weight=cap_eq)
     ret_max_sharpe = float(np.dot(w_max_sharpe, mu_ann))
 
-    # 3. Carteira Arrojada (ponto superior da fronteira eficiente)
-    ret_max = float(np.max(mu_ann))
-    ret_arrojada_target = ret_max_sharpe + 0.65 * max(ret_max - ret_max_sharpe, 0.0)
-    if ret_max - ret_min_var > 1e-6:
-        w_arrojada = _solve_min_variance(cov_ann, target_return=ret_arrojada_target, mu_ann=mu_ann)
+    # 3. Carteira Arrojada (Crescimento Real Diversificado — busca o topo da fronteira diversificada)
+    sorted_mu = np.sort(mu_ann)[::-1]
+    # Retorno máximo factível respeitando cap_arr
+    max_feasible_ret = 0.0
+    rem = 1.0
+    for val in sorted_mu:
+        alloc = min(cap_arr, rem)
+        max_feasible_ret += alloc * float(val)
+        rem -= alloc
+        if rem <= 1e-9:
+            break
+
+    ret_arrojada_target = ret_max_sharpe + 0.72 * max(max_feasible_ret - ret_max_sharpe, 0.0)
+    if max_feasible_ret - ret_min_var > 1e-6:
+        w_arrojada = _solve_min_variance(
+            cov_ann,
+            target_return=ret_arrojada_target,
+            mu_ann=mu_ann,
+            max_weight=cap_arr,
+        )
     else:
         w_arrojada = w_max_sharpe.copy()
 
-    # Fronteira Eficiente
+    # Fronteira Eficiente completa (curva teórica long-only 0 <= w <= 1)
+    w_unconstrained_min = _solve_min_variance(cov_ann, max_weight=1.0)
+    r_front_min = float(np.dot(w_unconstrained_min, mu_ann))
+    r_front_max = float(np.max(mu_ann))
     frontier_points: list[dict[str, Any]] = []
-    if ret_max - ret_min_var > 1e-6:
-        targets = np.linspace(ret_min_var, ret_max, n_frontier_points)
+    if r_front_max - r_front_min > 1e-6:
+        targets = np.linspace(r_front_min, r_front_max, n_frontier_points)
     else:
-        targets = np.array([ret_min_var])
+        targets = np.array([r_front_min])
 
     for target in targets:
-        w_pt = _solve_min_variance(cov_ann, target_return=float(target), mu_ann=mu_ann)
+        w_pt = _solve_min_variance(cov_ann, target_return=float(target), mu_ann=mu_ann, max_weight=1.0)
         vol_pt = float(np.sqrt(max(w_pt @ cov_ann @ w_pt, 0.0)))
         ret_pt = float(np.dot(w_pt, mu_ann))
         sharpe_pt = compute_sharpe_ratio(ret_pt, rf_real_aa, vol_pt)
@@ -284,13 +384,13 @@ def optimize_regime(
 
     carteiras = {
         "conservadora": _compute_portfolio_stats(
-            w_min_var, eligible_ids, all_ids, sub_df, cdi_real_m, rf_real_aa, cov_ann
+            w_min_var, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
         "equilibrada": _compute_portfolio_stats(
-            w_max_sharpe, eligible_ids, all_ids, sub_df, cdi_real_m, rf_real_aa, cov_ann
+            w_max_sharpe, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
         "arrojada": _compute_portfolio_stats(
-            w_arrojada, eligible_ids, all_ids, sub_df, cdi_real_m, rf_real_aa, cov_ann
+            w_arrojada, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
     }
 
@@ -309,12 +409,14 @@ def optimize_regime(
                         f"Ativo IMOVEL '{aid}' recebeu peso {w_val} no cenário Sem Imóveis."
                     )
 
-    corr_df = _safe_correlation_matrix(sub_df)
+    corr_df = _safe_correlation_matrix(est_panel)
 
     return {
         "regime": "com_imoveis" if include_real_estate else "sem_imoveis",
         "ativos_elegiveis": eligible_ids,
         "rf_real_aa": float(rf_real_aa),
+        "mu_mensal_map": {aid: float(mu_mensal[i]) for i, aid in enumerate(eligible_ids)},
+        "cov_mensal_matrix": cov_mensal,
         "carteiras": carteiras,
         "fronteira_eficiente": frontier_points,
         "matriz_correlacao": {
@@ -328,18 +430,31 @@ def optimize_both_regimes(
     retornos_alinhados: pd.DataFrame,
     macro_mensal: pd.DataFrame,
     ativos_meta: dict[str, dict[str, Any]],
+    retornos_individuais: dict[str, pd.Series] | None = None,
     n_frontier_points: int = 25,
     ir_cdi_ref: float = 0.15,
 ) -> dict[str, Any]:
     """Executa otimização completa nos dois regimes: Com Imóveis e Sem Imóveis."""
     real_matrix = build_net_real_returns_matrix(retornos_alinhados, macro_mensal, ativos_meta)
+    real_full = (
+        build_full_real_returns_panel(
+            retornos_individuais=retornos_individuais,
+            macro_mensal=macro_mensal,
+            ativos_meta=ativos_meta,
+            asset_order=list(retornos_alinhados.columns),
+        )
+        if retornos_individuais is not None
+        else real_matrix
+    )
     return {
         "real_returns_matrix": real_matrix,
+        "real_returns_full": real_full,
         "com_imoveis": optimize_regime(
             real_returns_aligned=real_matrix,
             macro_mensal=macro_mensal,
             ativos_meta=ativos_meta,
             include_real_estate=True,
+            real_returns_full=real_full,
             n_frontier_points=n_frontier_points,
             ir_cdi_ref=ir_cdi_ref,
         ),
@@ -348,6 +463,7 @@ def optimize_both_regimes(
             macro_mensal=macro_mensal,
             ativos_meta=ativos_meta,
             include_real_estate=False,
+            real_returns_full=real_full,
             n_frontier_points=n_frontier_points,
             ir_cdi_ref=ir_cdi_ref,
         ),

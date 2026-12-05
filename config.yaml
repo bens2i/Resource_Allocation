@@ -67,3 +67,27 @@ tickers_mercado:
     moeda: "BRL"
     liquidez_dias: 2
     aliquota_ir: 0.15
+  - ticker: "ITUB4.SA"
+    nome: "Itaú Unibanco (ITUB4)"
+    classe: "ACOES"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "WEGE3.SA"
+    nome: "WEG (WEGE3)"
+    classe: "ACOES"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "VALE3.SA"
+    nome: "Vale (VALE3)"
+    classe: "ACOES"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
+  - ticker: "PETR4.SA"
+    nome: "Petrobras PN (PETR4)"
+    classe: "ACOES"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15

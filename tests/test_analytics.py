@@ -233,3 +233,22 @@ def test_monte_carlo_cholesky_and_short_term_negative_risk():
     prob_ano_15 = arr_mc["prob_negativo_por_ano"][-1]["prob_retorno_real_negativo"]
     assert prob_ano_1 > 0.05
     assert prob_ano_15 < prob_ano_1
+
+
+def test_macro_summary_uses_latest_daily_bcb_selic_and_ptax():
+    macro, _, _, _ = _make_synthetic_market()
+    # Macro termina em 2025-12-31 com PTAX 5.5, mas série diária BCB tem pregão mais recente em 2026-01-15
+    daily_idx = pd.bdate_range("2025-01-02", "2026-01-15")
+    selic_daily = pd.DataFrame({"valor": np.full(len(daily_idx), 0.050788)}, index=daily_idx)
+    cdi_daily = pd.DataFrame({"valor": np.full(len(daily_idx), 0.050788)}, index=daily_idx)
+    ptax_daily = pd.DataFrame({"valor": np.linspace(5.20, 5.75, len(daily_idx))}, index=daily_idx)
+
+    summary = compute_macro_summary(
+        macro,
+        bcb_data={"selic": selic_daily, "cdi": cdi_daily, "ptax": ptax_daily},
+    )
+    assert summary["ptax_atual"] == pytest.approx(5.75)
+    assert summary["ptax_data_ref"] == "2026-01-15"
+    expected_selic_aa = (1.0 + 0.050788 / 100.0) ** 252 - 1.0
+    assert summary["selic_atual_aa"] == pytest.approx(expected_selic_aa, rel=1e-6)
+    assert summary["selic_data_ref"] == "2026-01-15"

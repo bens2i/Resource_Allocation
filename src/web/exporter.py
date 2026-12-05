@@ -63,18 +63,22 @@ def build_web_payload(
     monte_carlo_results: dict[str, Any],
     fire_config: dict[str, Any],
     meses_alinhados: int,
+    macro_mensal: pd.DataFrame | None = None,
+    retornos_individuais: dict[str, pd.Series] | None = None,
 ) -> dict[str, Any]:
     """Monta e valida o payload JSON completo para a interface web estática."""
     _validate_portfolio_regimes(opt_results, ativos_meta)
 
     ativos_records = metrics_df[list(RESUMO_METRICAS_COLUMNS)].to_dict(orient="records")
-    # Garante tipos nativos Python
+    # Garante tipos nativos Python e anexa aliquota_ir para recálculo client-side por janela de meses
     for rec in ativos_records:
         for k, v in list(rec.items()):
             if isinstance(v, (np.floating,)):
                 rec[k] = float(v)
             elif isinstance(v, (np.integer,)):
                 rec[k] = int(v)
+        aid = rec["id_ativo"]
+        rec["aliquota_ir"] = float(ativos_meta[aid]["aliquota_ir"])
 
     regimes_payload: dict[str, Any] = {}
     for regime in ("com_imoveis", "sem_imoveis"):
@@ -86,6 +90,22 @@ def build_web_payload(
             "fronteira_eficiente": reg["fronteira_eficiente"],
             "matriz_correlacao": reg["matriz_correlacao"],
             "monte_carlo": monte_carlo_results[regime],
+        }
+
+    series_mensais: dict[str, Any] | None = None
+    if macro_mensal is not None and retornos_individuais is not None:
+        datas = [str(d.date()) for d in macro_mensal.index]
+        ativos_series: dict[str, list[float | None]] = {}
+        for aid, s in retornos_individuais.items():
+            reindexed = s.reindex(macro_mensal.index)
+            ativos_series[aid] = [
+                None if pd.isna(val) else round(float(val), 8) for val in reindexed.values
+            ]
+        series_mensais = {
+            "datas": datas,
+            "cdi": [round(float(v), 8) for v in macro_mensal["cdi"].values],
+            "ipca": [round(float(v), 8) for v in macro_mensal["ipca"].values],
+            "ativos": ativos_series,
         }
 
     payload: dict[str, Any] = {
@@ -103,6 +123,7 @@ def build_web_payload(
         },
         "macro": macro_summary,
         "ativos": ativos_records,
+        "series_mensais": series_mensais,
         "regimes": regimes_payload,
         "fire_config": fire_config,
     }

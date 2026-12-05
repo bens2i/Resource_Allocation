@@ -1,11 +1,13 @@
-/* Motor client-side 100% determinístico: filtros, Plotly e Simulador FIRE por Ciclo de Vida */
+/* Motor client-side 100% determinístico: janela de meses, Plotly, explicações e Simulador FIRE */
 (() => {
   "use strict";
 
   const STATE = {
     data: null,
     regime: "com_imoveis",
+    monthsWindow: 120,
     area2Port: "equilibrada",
+    recipeAmount: 100000,
     area3Port: "equilibrada",
     mcInitialCapital: 100000,
     sortCol: "retorno_real_aa",
@@ -16,7 +18,13 @@
   const PORT_LABELS = {
     conservadora: "Conservadora (Mín. Variância)",
     equilibrada: "Equilibrada (Máx. Sharpe)",
-    arrojada: "Arrojada (Fronteira Superior)",
+    arrojada: "Arrojada (Crescimento Real)",
+  };
+
+  const PORT_DESCRIPTIONS = {
+    conservadora: "Menor oscilação possível — foco em preservação de capital e liquidez.",
+    equilibrada: "Melhor equilíbrio entre retorno acima da inflação e risco assumido.",
+    arrojada: "Maior potencial de crescimento real no longo prazo, com oscilações mais fortes.",
   };
 
   const CLASS_COLORS = {
@@ -28,6 +36,17 @@
     FII: "#db2777",
     ACOES: "#dc2626",
     CAMBIO: "#475569",
+  };
+
+  const CLASS_ROLE = {
+    RENDA_FIXA_CDI: "Renda Fixa / Proteção & Caixa",
+    TESOURO_DIRETO: "Título Público / Estabilidade ou IPCA",
+    IMOVEL: "Ativo Real / Renda de Aluguel",
+    ETF_BRASIL: "Bolsa Brasileira Diversificada",
+    ETF_INTERNACIONAL: "Crescimento Global & Dólar",
+    FII: "Fundos Imobiliários / Renda",
+    ACOES: "Ação Individual B3 / Crescimento",
+    CAMBIO: "Proteção Cambial",
   };
 
   const PLOT_CONFIG = { responsive: true, displayModeBar: false };
@@ -52,7 +71,20 @@
       maximumFractionDigits: 0,
     });
 
-  // PRNG determinístico (Mulberry32) + Box-Muller para simulação FIRE reproduzível no navegador
+  const fmtDateBR = (isoStr) => {
+    if (!isoStr || typeof isoStr !== "string") return "";
+    const parts = isoStr.slice(0, 10).split("-");
+    if (parts.length !== 3) return isoStr;
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  };
+
+  const fmtWindowText = (m) => {
+    const yrs = m / 12;
+    const yrsText = Number.isInteger(yrs) ? `${yrs} ${yrs === 1 ? "ano" : "anos"}` : `${yrs.toFixed(1).replace(".", ",")} anos`;
+    return `${m} meses (${yrsText})`;
+  };
+
+  // PRNG determinístico (Mulberry32) + Box-Muller
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -90,6 +122,181 @@
     return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
   }
 
+  // ---------------------------------------------------------------------------
+  // Recálculo Client-Side de Métricas por Janela de Meses (espelho exato de risk.py/returns.py)
+  // ---------------------------------------------------------------------------
+  function annualizeArr(arr) {
+    if (!arr.length) return 0;
+    let prod = 1.0;
+    for (let i = 0; i < arr.length; i++) prod *= 1.0 + arr[i];
+    if (prod <= 0) return -1.0;
+    return Math.pow(prod, 12.0 / arr.length) - 1.0;
+  }
+
+  function netAnnual(rNomAa, ir) {
+    if (rNomAa <= 0 || ir <= 0) return rNomAa;
+    return rNomAa * (1.0 - ir);
+  }
+
+  function netMonthlySeries(arr, ir) {
+    if (ir <= 0 || !arr.length) return arr.slice();
+    const rNomAa = annualizeArr(arr);
+    const rLiqAa = netAnnual(rNomAa, ir);
+    if (rNomAa <= 0 || Math.abs(rNomAa - rLiqAa) < 1e-15) return arr.slice();
+    const drag = Math.pow((1.0 + rNomAa) / (1.0 + rLiqAa), 1.0 / 12.0);
+    return arr.map((r) => (1.0 + r) / drag - 1.0);
+  }
+
+  function stdSample(arr) {
+    const n = arr.length;
+    if (n < 2) return 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += arr[i];
+    const mean = sum / n;
+    let sq = 0;
+    for (let i = 0; i < n; i++) {
+      const d = arr[i] - mean;
+      sq += d * d;
+    }
+    return Math.sqrt(sq / (n - 1));
+  }
+
+  function computeWindowAssetsMetrics(monthsWindow) {
+    const sm = STATE.data.series_mensais;
+    const baseAssets = STATE.data.ativos;
+    const filteredBase =
+      STATE.regime === "sem_imoveis"
+        ? baseAssets.filter((a) => a.classe !== "IMOVEL")
+        : baseAssets;
+
+    if (!sm || !sm.datas || !sm.datas.length) {
+      return filteredBase;
+    }
+
+    const totalLen = sm.datas.length;
+    const win = Math.min(Math.max(12, monthsWindow), totalLen);
+    const startIdx = totalLen - win;
+    const cdiSliceAll = sm.cdi.slice(startIdx);
+    const ipcaSliceAll = sm.ipca.slice(startIdx);
+
+    const rows = filteredBase.map((base) => {
+      const rawSeries = sm.ativos[base.id_ativo];
+      if (!rawSeries) return base;
+
+      const rNom = [];
+      const cdiM = [];
+      const ipcaM = [];
+      for (let i = 0; i < win; i++) {
+        const val = rawSeries[startIdx + i];
+        if (val !== null && val !== undefined && Number.isFinite(val)) {
+          rNom.push(val);
+          cdiM.push(cdiSliceAll[i]);
+          ipcaM.push(ipcaSliceAll[i]);
+        }
+      }
+      if (rNom.length < 2) return base;
+
+      const ir = Number(base.aliquota_ir ?? 0.15);
+      const rLiq = netMonthlySeries(rNom, ir);
+      const cdiLiqM = netMonthlySeries(cdiM, 0.15);
+
+      const retNomAa = annualizeArr(rNom);
+      const retLiqAa = netAnnual(retNomAa, ir);
+      const ipcaAa = annualizeArr(ipcaM);
+      const retRealAa = (1.0 + retLiqAa) / (1.0 + ipcaAa) - 1.0;
+
+      const cdiAa = annualizeArr(cdiM);
+      const cdiLiqAa = netAnnual(cdiAa, 0.15);
+
+      const volAa = stdSample(rNom) * Math.sqrt(12.0);
+
+      // Downside deviation vs CDI líquido mensal
+      let ddSqSum = 0;
+      for (let i = 0; i < rLiq.length; i++) {
+        const diff = Math.min(rLiq[i] - cdiLiqM[i], 0.0);
+        ddSqSum += diff * diff;
+      }
+      const downsideAa = Math.sqrt(ddSqSum / rLiq.length) * Math.sqrt(12.0);
+
+      // Drawdown e tempo de recuperação
+      let wealth = 1.0;
+      let peak = 1.0;
+      let maxDd = 0.0;
+      let maxRun = 0;
+      let curRun = 0;
+      for (let i = 0; i < rNom.length; i++) {
+        wealth *= 1.0 + rNom[i];
+        if (wealth > peak) peak = wealth;
+        const dd = wealth / peak - 1.0;
+        if (dd < maxDd) maxDd = dd;
+        if (wealth < peak - 1e-12) {
+          curRun += 1;
+          if (curRun > maxRun) maxRun = curRun;
+        } else {
+          curRun = 0;
+        }
+      }
+
+      // VaR 95% e CVaR 95%
+      const sorted = rNom.slice().sort((a, b) => a - b);
+      const var95 = percentileSorted(sorted, 5);
+      let tailSum = 0;
+      let tailCount = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i] <= var95) {
+          tailSum += sorted[i];
+          tailCount += 1;
+        }
+      }
+      const cvar95 = tailCount > 0 ? tailSum / tailCount : var95;
+
+      // Risco inflacionário
+      let belowIpca = 0;
+      for (let i = 0; i < rLiq.length; i++) {
+        if (rLiq[i] < ipcaM[i]) belowIpca += 1;
+      }
+      const riscoInfl = belowIpca / rLiq.length;
+
+      const sharpe = volAa > 1e-12 ? (retLiqAa - cdiLiqAa) / volAa : 0.0;
+      const sortino = downsideAa > 1e-12 ? (retLiqAa - cdiLiqAa) / downsideAa : 0.0;
+
+      return {
+        ...base,
+        meses_historico: rNom.length,
+        retorno_nominal_aa: retNomAa,
+        retorno_liquido_aa: retLiqAa,
+        retorno_real_aa: retRealAa,
+        volatilidade_aa: volAa,
+        downside_deviation_aa: downsideAa,
+        max_drawdown: maxDd,
+        tempo_recuperacao_meses: maxRun,
+        var_95_mensal: var95,
+        cvar_95_mensal: cvar95,
+        risco_inflacionario_pct: riscoInfl,
+        sharpe_ratio: sharpe,
+        sortino_ratio: sortino,
+      };
+    });
+
+    // Normalização cross-asset do score_risco_0_100 para a janela selecionada
+    const maxVol = Math.max(...rows.map((r) => r.volatilidade_aa), 0);
+    const maxDd = Math.max(...rows.map((r) => Math.abs(r.max_drawdown)), 0);
+    const maxNegCvar = Math.max(...rows.map((r) => Math.max(0, -r.cvar_95_mensal)), 0);
+
+    rows.forEach((r) => {
+      const volNorm = maxVol > 1e-12 ? r.volatilidade_aa / maxVol : 0;
+      const ddNorm = maxDd > 1e-12 ? Math.abs(r.max_drawdown) / maxDd : 0;
+      const cvarNorm = maxNegCvar > 1e-12 ? Math.max(0, -r.cvar_95_mensal) / maxNegCvar : 0;
+      const iliqPen = Math.min(r.liquidez_dias / 180.0, 1.0);
+      r.score_risco_0_100 = Math.min(
+        100,
+        Math.max(0, 100 * (0.4 * volNorm + 0.25 * ddNorm + 0.2 * cvarNorm + 0.15 * iliqPen))
+      );
+    });
+
+    return rows;
+  }
+
   // Regras exatas do Ciclo de Vida FIRE (Seção 5 do GEMINI.md)
   function fatorEtapa(idade) {
     if (idade < 35) return 0.75;
@@ -113,21 +320,14 @@
     return gastoBase * fatorEtapa(idade) * (1 + adicionalFilhos(idade, idadeAtual, qtdFilhos, idadeCacula));
   }
 
-  // ---------------------------------------------------------------------------
-  // Carregamento de dados (fetch data.json com fallback para window.__DASHBOARD_DATA__)
-  // ---------------------------------------------------------------------------
   async function loadDashboardData() {
     try {
       const resp = await fetch("./data.json", { cache: "no-store" });
-      if (resp.ok) {
-        return await resp.json();
-      }
+      if (resp.ok) return await resp.json();
     } catch (_) {
       // Fallback para abertura direta via file://
     }
-    if (window.__DASHBOARD_DATA__) {
-      return window.__DASHBOARD_DATA__;
-    }
+    if (window.__DASHBOARD_DATA__) return window.__DASHBOARD_DATA__;
     throw new Error(
       "Não foi possível carregar docs/data.json. Execute `python src/main.py` ou sirva a pasta docs/ via HTTP."
     );
@@ -135,14 +335,6 @@
 
   function getActiveRegimeData() {
     return STATE.data.regimes[STATE.regime];
-  }
-
-  function getActiveAssets() {
-    const all = STATE.data.ativos;
-    if (STATE.regime === "sem_imoveis") {
-      return all.filter((a) => a.classe !== "IMOVEL");
-    }
-    return all;
   }
 
   function updateRegimeBadges() {
@@ -153,28 +345,42 @@
   }
 
   // ---------------------------------------------------------------------------
-  // ÁREA 1: Panorama Macro e Ativos
+  // ÁREA 1: Panorama Macro e Ativos (com janela selecionável de meses)
   // ---------------------------------------------------------------------------
   function renderMacroCards() {
     const m = STATE.data.macro;
     const meta = STATE.data.metadata;
     document.getElementById("meta-subtitle").textContent =
-      `Janela histórica: ${meta.data_inicio_macro} a ${meta.data_fim_macro} (${meta.meses_macro} meses macro • ${meta.meses_alinhados_portfolio} meses alinhados) • Atualizado em ${meta.atualizado_em.slice(0, 10)}`;
+      `Base histórica de ${meta.janela_anos} anos (${fmtDateBR(meta.data_inicio_macro)} a ${fmtDateBR(meta.data_fim_macro)} • ${meta.meses_macro} meses) • Última atualização: ${fmtDateBR(meta.atualizado_em)}`;
+
+    const selicAtual = m.selic_atual_aa ?? m.selic_12m;
+    const cdiAtual = m.cdi_atual_aa ?? m.cdi_12m;
+    const selicRef = m.selic_data_ref ? `Ref. ${fmtDateBR(m.selic_data_ref)}` : "Último pregão";
+    const cdiRef = m.cdi_data_ref ? `Ref. ${fmtDateBR(m.cdi_data_ref)}` : "Último pregão";
+    const ptaxRef = m.ptax_data_ref ? `Ref. ${fmtDateBR(m.ptax_data_ref)}` : "Último pregão";
 
     const cards = [
       { label: "IPCA (12m)", val: fmtPct(m.ipca_12m), sub: `Média 10a: ${fmtPct(m.ipca_aa)} a.a.` },
       { label: "IGP-M (12m)", val: fmtPct(m.igpm_12m), sub: `Média 10a: ${fmtPct(m.igpm_aa)} a.a.` },
-      { label: "Selic (12m)", val: fmtPct(m.selic_12m), sub: `Média 10a: ${fmtPct(m.selic_aa)} a.a.` },
-      { label: "CDI (12m)", val: fmtPct(m.cdi_12m), sub: `Líq. 10a (15% IR): ${fmtPct(m.cdi_liquido_aa)} a.a.` },
       {
-        label: "Dólar PTAX",
-        val: `R$ ${fmtNum(m.ptax_atual, 2)}`,
-        sub: `Var. 12m: ${m.ptax_var_12m >= 0 ? "+" : ""}${fmtPct(m.ptax_var_12m)}`,
+        label: "Selic Over Atual (a.a.)",
+        val: fmtPct(selicAtual),
+        sub: `${selicRef} • Acum. 12m: ${fmtPct(m.selic_12m)}`,
       },
       {
-        label: "Juros Reais (12m)",
+        label: "CDI Atual (a.a.)",
+        val: fmtPct(cdiAtual),
+        sub: `${cdiRef} • Acum. 12m: ${fmtPct(m.cdi_12m)}`,
+      },
+      {
+        label: "Dólar PTAX (Venda)",
+        val: `R$ ${fmtNum(m.ptax_atual, 2)}`,
+        sub: `${ptaxRef} • Var. 12m: ${m.ptax_var_12m >= 0 ? "+" : ""}${fmtPct(m.ptax_var_12m)}`,
+      },
+      {
+        label: "Juros Reais Atuais (a.a.)",
         val: fmtPct(m.juros_reais_12m),
-        sub: "Selic deflacionada (Fisher)",
+        sub: "Selic atual descontada do IPCA 12m",
         cls: "kpi-accent",
       },
     ];
@@ -192,7 +398,25 @@
   }
 
   function renderArea1() {
-    const assets = getActiveAssets();
+    const win = STATE.monthsWindow;
+    const winLabel = fmtWindowText(win);
+    const sm = STATE.data.series_mensais;
+    let rangeStr = "";
+    if (sm && sm.datas && sm.datas.length >= win) {
+      const startD = sm.datas[sm.datas.length - win];
+      const endD = sm.datas[sm.datas.length - 1];
+      rangeStr = ` (${fmtDateBR(startD)} a ${fmtDateBR(endD)})`;
+    }
+
+    document.getElementById("months-window-label").textContent = winLabel;
+    document.getElementById("scatter-title").textContent =
+      `Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a. — Período de ${winLabel}`;
+    document.getElementById("scatter-subtitle").textContent =
+      `Métricas calculadas sobre os últimos ${winLabel}${rangeStr}, descontando IR efetivo e inflação (IPCA, Equação de Fisher).`;
+    document.getElementById("table-title").textContent =
+      `Tabela Comparativa de Métricas Intrínsecas e Complementares — Últimos ${winLabel}`;
+
+    const assets = computeWindowAssetsMetrics(win);
 
     // Scatter Risco x Retorno Real Líquido agrupado por classe
     const byClass = {};
@@ -218,39 +442,40 @@
       },
       customdata: items.map((a) => [
         a.nome,
+        a.meses_historico,
         fmtPct(a.retorno_liquido_aa),
         fmtPct(a.max_drawdown),
         fmtNum(a.sharpe_ratio),
         fmtNum(a.score_risco_0_100, 1),
       ]),
       hovertemplate:
-        "<b>%{customdata[0]}</b><br>" +
+        "<b>%{customdata[0]}</b> (%{customdata[1]} meses)<br>" +
         "Volatilidade a.a.: %{x:.2f}%<br>" +
         "Retorno Real Líq. a.a.: %{y:.2f}%<br>" +
-        "Retorno Líquido a.a.: %{customdata[1]}<br>" +
-        "Max Drawdown: %{customdata[2]}<br>" +
-        "Sharpe: %{customdata[3]} | Score Risco: %{customdata[4]}<extra></extra>",
+        "Retorno Líquido a.a.: %{customdata[2]}<br>" +
+        "Max Drawdown: %{customdata[3]}<br>" +
+        "Sharpe: %{customdata[4]} | Score Risco: %{customdata[5]}<extra></extra>",
     }));
 
     Plotly.newPlot(
       "chart-scatter",
       traces,
       {
-        margin: { l: 58, r: 24, t: 18, b: 48 },
-        xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0", zeroline: true },
-        yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0", zeroline: true },
-        legend: { orientation: "h", y: -0.22 },
+        margin: { l: 58, r: 24, t: 18, b: 54 },
+        xaxis: { title: `Volatilidade Anualizada (%) — janela ${win}m`, gridcolor: "#e2e8f0", zeroline: true },
+        yaxis: { title: `Retorno Real Líquido a.a. (%) — janela ${win}m`, gridcolor: "#e2e8f0", zeroline: true },
+        legend: { orientation: "h", y: -0.24 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
       },
       PLOT_CONFIG
     );
 
-    renderAssetsTable();
+    renderAssetsTable(assets);
   }
 
-  function renderAssetsTable() {
-    const assets = [...getActiveAssets()];
+  function renderAssetsTable(assetsInput) {
+    const assets = [...(assetsInput || computeWindowAssetsMetrics(STATE.monthsWindow))];
     const col = STATE.sortCol;
     const asc = STATE.sortAsc ? 1 : -1;
 
@@ -299,13 +524,17 @@
   }
 
   // ---------------------------------------------------------------------------
-  // ÁREA 2: Alocação Ótima, Fronteira Eficiente, MCR/PCR e Correlação
+  // ÁREA 2: Alocação Ótima, Tabela Prática de Montagem, Fronteira e Correlação
   // ---------------------------------------------------------------------------
   function renderArea2() {
     const reg = getActiveRegimeData();
     const carteiras = reg.carteiras;
+    const assetsById = {};
+    STATE.data.ativos.forEach((a) => {
+      assetsById[a.id_ativo] = a;
+    });
 
-    // Cards das 3 carteiras
+    // Cards das 3 carteiras com descrição didática
     const container = document.getElementById("portfolio-summary-cards");
     container.innerHTML = ["conservadora", "equilibrada", "arrojada"]
       .map((key) => {
@@ -317,6 +546,7 @@
               <h4>${PORT_LABELS[key]}</h4>
               <span class="class-pill">Sharpe ${fmtNum(c.sharpe_ratio)}</span>
             </div>
+            <p class="port-card-desc">${PORT_DESCRIPTIONS[key]}</p>
             <div class="port-metrics-row">
               <div class="port-metric-item"><span>Ret. Real a.a.</span><strong class="${c.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(c.retorno_real_aa)}</strong></div>
               <div class="port-metric-item"><span>Volatilidade</span><strong>${fmtPct(c.volatilidade_aa)}</strong></div>
@@ -337,9 +567,52 @@
       });
     });
 
-    // Gráfico Fronteira Eficiente
+    // Tabela Prática: Como Montar a Carteira
+    const selCart = carteiras[STATE.area2Port];
+    document.getElementById("recipe-title").textContent =
+      `Como Montar Esta Carteira na Prática — ${PORT_LABELS[STATE.area2Port]}`;
+    document.getElementById("recipe-brl-col").textContent = `Valor (p/ ${fmtBRL(STATE.recipeAmount)})`;
+
+    const recipeRows = reg.ativos_elegiveis
+      .map((id) => ({
+        id,
+        meta: assetsById[id] || { nome: id, classe: "-", retorno_real_aa: 0 },
+        w: selCart.pesos[id] || 0,
+        pcr: selCart.contribuicao_percentual_risco[id] || 0,
+      }))
+      .filter((r) => r.w >= 0.001)
+      .sort((a, b) => b.w - a.w);
+
+    const imovelNote = document.getElementById("imovel-weight-note");
+    const imovelWeight = selCart.pesos["IMOVEL_RESIDENCIAL"] || 0;
+    if (STATE.regime === "com_imoveis" && imovelWeight < 0.001 && assetsById["IMOVEL_RESIDENCIAL"]) {
+      const im = assetsById["IMOVEL_RESIDENCIAL"];
+      imovelNote.innerHTML =
+        `<strong>Nota sobre Imóveis neste regime:</strong> O otimizador atribuiu <strong>0%</strong> ao <em>${im.nome}</em> porque, com as premissas atuais em <code>data/ativos_manuais.csv</code> (retorno real líquido de ${fmtPct(im.retorno_real_aa)} a.a. e volatilidade de ${fmtPct(im.volatilidade_aa)}), a combinação de Renda Fixa + Ações/ETFs entrega mais retorno real por unidade de risco. Caso seu imóvel tenha yield ou valorização maiores, basta ajustar o CSV.`;
+      imovelNote.classList.remove("hidden");
+    } else {
+      imovelNote.classList.add("hidden");
+    }
+
+    document.getElementById("recipe-tbody").innerHTML = recipeRows
+      .map(
+        (r) => `
+        <tr>
+          <td><strong>${r.meta.nome}</strong> <small style="color:#64748b">(${r.id})</small></td>
+          <td><span class="class-pill">${r.meta.classe}</span></td>
+          <td>${CLASS_ROLE[r.meta.classe] || "Diversificação"}</td>
+          <td class="num"><strong>${fmtPct(r.w, 1)}</strong></td>
+          <td class="num"><strong>${fmtBRL(r.w * STATE.recipeAmount)}</strong></td>
+          <td class="num">${fmtPct(r.pcr, 1)}</td>
+          <td class="num ${r.meta.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(r.meta.retorno_real_aa)}</td>
+        </tr>`
+      )
+      .join("");
+
+    // Gráfico Fronteira Eficiente (usando métricas de 10 anos dos ativos elegíveis)
     const frontier = reg.fronteira_eficiente;
-    const activeAssets = getActiveAssets();
+    const activeAssets10y = reg.ativos_elegiveis.map((id) => assetsById[id]).filter(Boolean);
+
     const frontierTrace = {
       type: "scatter",
       mode: "lines",
@@ -353,13 +626,13 @@
     const assetsTrace = {
       type: "scatter",
       mode: "markers+text",
-      name: "Ativos Elegíveis",
-      x: activeAssets.map((a) => a.volatilidade_aa * 100),
-      y: activeAssets.map((a) => a.retorno_real_aa * 100),
-      text: activeAssets.map((a) => a.id_ativo),
+      name: "Ativos Elegíveis (10a)",
+      x: activeAssets10y.map((a) => a.volatilidade_aa * 100),
+      y: activeAssets10y.map((a) => a.retorno_real_aa * 100),
+      text: activeAssets10y.map((a) => a.id_ativo),
       textposition: "bottom center",
       textfont: { size: 9, color: "#64748b" },
-      marker: { size: 8, color: "#94a3b8", opacity: 0.75 },
+      marker: { size: 8, color: "#94a3b8", opacity: 0.78 },
       hovertemplate: "<b>%{text}</b><br>Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra></extra>",
     };
 
@@ -383,10 +656,10 @@
       "chart-frontier",
       [assetsTrace, frontierTrace, ...portTraces],
       {
-        margin: { l: 56, r: 18, t: 16, b: 48 },
+        margin: { l: 56, r: 18, t: 16, b: 56 },
         xaxis: { title: "Volatilidade Anualizada (%)", gridcolor: "#e2e8f0" },
         yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
-        legend: { orientation: "h", y: -0.24 },
+        legend: { orientation: "h", y: -0.28 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
       },
@@ -394,9 +667,8 @@
     );
 
     // Pesos + Contribuição Percentual de Risco (PCR) + MCR no hover
-    const selCart = carteiras[STATE.area2Port];
     document.getElementById("weights-chart-title").textContent =
-      `Pesos & Contribuição de Risco — ${PORT_LABELS[STATE.area2Port]}`;
+      `Pesos × Contribuição ao Risco — ${PORT_LABELS[STATE.area2Port]}`;
 
     const eligible = reg.ativos_elegiveis
       .map((id) => ({
@@ -405,7 +677,7 @@
         pcr: (selCart.contribuicao_percentual_risco[id] || 0) * 100,
         mcr: (selCart.contribuicao_marginal_risco[id] || 0) * 100,
       }))
-      .filter((x) => x.w > 0.05 || Math.abs(x.pcr) > 0.05)
+      .filter((x) => x.w > 0.1 || Math.abs(x.pcr) > 0.5)
       .sort((a, b) => b.w - a.w);
 
     Plotly.newPlot(
@@ -459,13 +731,13 @@
           reversescale: true,
           text: textVals,
           texttemplate: "%{text}",
-          textfont: { size: 10 },
+          textfont: { size: 9 },
           hovertemplate: "%{x} × %{y}<br>Correlação: %{z:.3f}<extra></extra>",
         },
       ],
       {
-        margin: { l: 130, r: 24, t: 16, b: 95 },
-        xaxis: { tickangle: -30 },
+        margin: { l: 135, r: 24, t: 16, b: 105 },
+        xaxis: { tickangle: -35 },
         yaxis: { autorange: "reversed" },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
@@ -565,7 +837,6 @@
       PLOT_CONFIG
     );
 
-    // Probabilidade de retorno real negativo por ano (comparando as 3 carteiras)
     const yearsNeg = mcAll.equilibrada.prob_negativo_por_ano.map((r) => r.ano);
     const negTraces = [
       { key: "conservadora", color: "#059669" },
@@ -596,7 +867,6 @@
       PLOT_CONFIG
     );
 
-    // Tabela de horizontes-chave
     const checkpoints = [1, 2, 3, 5, 10, 15, 20].filter((y) => y <= yearsNeg.length);
     document.getElementById("mc-prob-tbody").innerHTML = checkpoints
       .map((ano) => {
@@ -610,7 +880,7 @@
             <td><strong>Ano ${ano}</strong></td>
             <td class="num">${fmtPct(pCons, 1)}</td>
             <td class="num">${fmtPct(pEq, 1)}</td>
-            <td class="num ${pArr > 0.2 ? "val-neg" : ""}">${fmtPct(pArr, 1)}</td>
+            <td class="num ${pArr > 0.1 ? "val-neg" : ""}">${fmtPct(pArr, 1)}</td>
             <td class="num"><strong>${fmtBRL(selRow.mediana_real * scale)}</strong></td>
             <td class="num">${fmtBRL(selRow.p10_real * scale)}</td>
             <td class="num">${fmtBRL(selRow.p90_real * scale)}</td>
@@ -721,7 +991,6 @@
     const idxFire = Math.min(Math.max(0, idadeFire - idadeAtual), totalYears);
     const patrimonioNoFire = p50[idxFire];
 
-    // SWR (Taxa Segura de Retirada com risco de ruína <= 5% durante o usufruto)
     const anosUsufruto = Math.max(1, expectativaVida - idadeFire);
     const shapeFactors = [];
     for (let y = idxFire; y < totalYears; y++) {
@@ -733,22 +1002,12 @@
     for (let iter = 0; iter < 18; iter++) {
       const mid = 0.5 * (lo + hi);
       const testExpenses = shapeFactors.map((f) => (mid / 12) * f);
-      const res = simulatePaths(
-        1.0,
-        idadeFire,
-        idadeFire,
-        expectativaVida,
-        testExpenses,
-        0,
-        z,
-        idxFire * 12
-      );
+      const res = simulatePaths(1.0, idadeFire, idadeFire, expectativaVida, testExpenses, 0, z, idxFire * 12);
       if (res.ruinPct <= 0.05) lo = mid;
       else hi = mid;
     }
     const swrAnual = lo;
 
-    // Renda Perpétua vs. Consumo Programado do Principal (mensal em R$ reais)
     const rRealM = Math.max(muMensalReal, 0);
     const monthsUsufruto = anosUsufruto * 12;
     const rendaPerpetua = patrimonioNoFire * rRealM;
@@ -802,12 +1061,10 @@
     caculaInput.disabled = qtdFilhos === 0;
     const idadeCacula = Math.max(0, parseInt(caculaInput.value, 10) || 0);
 
-    // Garante consistência dos limites de idade
     if (expectativaVida <= idadeAtual + 1) expectativaVida = idadeAtual + 2;
     if (idadeFire < idadeAtual) idadeFire = idadeAtual;
     if (idadeFire >= expectativaVida) idadeFire = expectativaVida - 1;
 
-    // Mensagem de gatilho do Ninho Vazio
     const noteEl = document.getElementById("fire-empty-nest-note");
     if (qtdFilhos === 0) {
       noteEl.textContent = "Sem dependentes cadastrados: adicional de filhos = 0% em todo o horizonte.";
@@ -862,7 +1119,6 @@
       </div>
     `;
 
-    // Gráfico sincronizado: Patrimônio (P10, P50, P90) no subplot superior + Gasto Mensal no subplot inferior
     const shapes = [
       {
         type: "line",
@@ -995,9 +1251,9 @@
   // ---------------------------------------------------------------------------
   // Wiring de Eventos
   // ---------------------------------------------------------------------------
-  function syncMiniTabs(containerId, activePort) {
+  function syncMiniTabs(containerId, activeVal, attrName = "port") {
     document.querySelectorAll(`#${containerId} .mini-tab`).forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.port === activePort);
+      btn.classList.toggle("active", String(btn.dataset[attrName]) === String(activeVal));
     });
   }
 
@@ -1021,6 +1277,29 @@
       });
     });
 
+    // Barra deslizante e atalhos de meses (Área 1)
+    const slider = document.getElementById("months-slider");
+    const maxMonths = STATE.data.series_mensais?.datas?.length || 120;
+    slider.max = String(maxMonths);
+    slider.value = String(maxMonths);
+    STATE.monthsWindow = maxMonths;
+
+    slider.addEventListener("input", () => {
+      STATE.monthsWindow = parseInt(slider.value, 10) || maxMonths;
+      syncMiniTabs("months-presets", STATE.monthsWindow, "months");
+      renderArea1();
+    });
+
+    document.querySelectorAll("#months-presets .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const m = Math.min(maxMonths, parseInt(btn.dataset.months, 10) || maxMonths);
+        STATE.monthsWindow = m;
+        slider.value = String(m);
+        syncMiniTabs("months-presets", m, "months");
+        renderArea1();
+      });
+    });
+
     // Ordenação Tabela Área 1
     document.querySelectorAll("#assets-table thead th[data-sort]").forEach((th) => {
       th.addEventListener("click", () => {
@@ -1035,13 +1314,21 @@
       });
     });
 
-    // Tabs Área 2
+    // Tabs Área 2 e Valor da Tabela Prática
     document.querySelectorAll("#area2-portfolio-tabs .mini-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         STATE.area2Port = btn.dataset.port;
         syncMiniTabs("area2-portfolio-tabs", STATE.area2Port);
         renderArea2();
       });
+    });
+
+    document.getElementById("recipe-amount").addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value);
+      if (Number.isFinite(val) && val > 0) {
+        STATE.recipeAmount = val;
+        renderArea2();
+      }
     });
 
     // Tabs e Capital Área 3
@@ -1072,7 +1359,7 @@
       });
     });
 
-    // Inputs interativos FIRE (recalculam em tempo real)
+    // Inputs interativos FIRE
     [
       "fire-portfolio",
       "fire-idade-atual",
