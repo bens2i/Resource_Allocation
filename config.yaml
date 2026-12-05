@@ -14,20 +14,38 @@ bcb_series:
 tesouro_titulos:
   - id_ativo: "TESOURO_SELIC"
     tipo_titulo: "Tesouro Selic"
-    nome: "Tesouro Selic (LFT)"
+    nome: "Tesouro Selic 2029 (LFT — Pós-fixado)"
     classe: "TESOURO_DIRETO"
+    prazo_min_anos: 1.0
+    prazo_max_anos: 6.0
+    vencimento_ref: "2029"
+    liquidez_dias: 1
+    aliquota_ir: 0.15
+  - id_ativo: "TESOURO_IPCA_MEDIO"
+    tipo_titulo: "Tesouro IPCA+"
+    nome: "Tesouro IPCA+ 2035 (NTN-B Principal — Prazo 5–10 anos)"
+    classe: "TESOURO_DIRETO"
+    prazo_min_anos: 4.5
+    prazo_max_anos: 10.5
+    vencimento_ref: "2035"
     liquidez_dias: 1
     aliquota_ir: 0.15
   - id_ativo: "TESOURO_IPCA_LONGO"
     tipo_titulo: "Tesouro IPCA+"
-    nome: "Tesouro IPCA+ (NTN-B Principal)"
+    nome: "Tesouro IPCA+ 2045 (NTN-B Principal — Prazo 15+ anos)"
     classe: "TESOURO_DIRETO"
+    prazo_min_anos: 12.0
+    prazo_max_anos: 40.0
+    vencimento_ref: "2045"
     liquidez_dias: 1
     aliquota_ir: 0.15
   - id_ativo: "TESOURO_PREFIXADO"
     tipo_titulo: "Tesouro Prefixado"
-    nome: "Tesouro Prefixado (LTN/NTN-F)"
+    nome: "Tesouro Prefixado 2029 (LTN — Prazo 2–6 anos)"
     classe: "TESOURO_DIRETO"
+    prazo_min_anos: 1.5
+    prazo_max_anos: 6.5
+    vencimento_ref: "2029"
     liquidez_dias: 1
     aliquota_ir: 0.15
 tickers_mercado:
@@ -56,7 +74,7 @@ tickers_mercado:
     liquidez_dias: 2
     aliquota_ir: 0.15
   - ticker: "IMAB11.SA"
-    nome: "ETF Tesouro IPCA+ (IMAB11)"
+    nome: "ETF Tesouro IPCA+ / IMA-B (IMAB11)"
     classe: "TESOURO_DIRETO"
     moeda: "BRL"
     liquidez_dias: 2
@@ -64,30 +82,6 @@ tickers_mercado:
   - ticker: "XFIX11.SA"
     nome: "ETF Fundos Imobiliários (XFIX11)"
     classe: "FII"
-    moeda: "BRL"
-    liquidez_dias: 2
-    aliquota_ir: 0.15
-  - ticker: "ITUB4.SA"
-    nome: "Itaú Unibanco (ITUB4)"
-    classe: "ACOES"
-    moeda: "BRL"
-    liquidez_dias: 2
-    aliquota_ir: 0.15
-  - ticker: "WEGE3.SA"
-    nome: "WEG (WEGE3)"
-    classe: "ACOES"
-    moeda: "BRL"
-    liquidez_dias: 2
-    aliquota_ir: 0.15
-  - ticker: "VALE3.SA"
-    nome: "Vale (VALE3)"
-    classe: "ACOES"
-    moeda: "BRL"
-    liquidez_dias: 2
-    aliquota_ir: 0.15
-  - ticker: "PETR4.SA"
-    nome: "Petrobras PN (PETR4)"
-    classe: "ACOES"
     moeda: "BRL"
     liquidez_dias: 2
     aliquota_ir: 0.15

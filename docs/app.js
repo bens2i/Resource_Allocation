@@ -6,11 +6,12 @@
     data: null,
     regime: "com_imoveis",
     monthsWindow: 120,
-    assetScope: "blocos", // "blocos" (ETFs/Tesouro/CDI/FII/Imovel) ou "todos" (+ ACOES)
+    assetScope: "TODOS",
+    tesouroFilter: "TODOS",
     searchQuery: "",
     area2Port: "equilibrada",
     recipeAmount: 100000,
-    customWeights: {}, // pct 0..100 por id_ativo elegivel
+    customWeights: {},
     area3Port: "equilibrada",
     mcInitialCapital: 100000,
     sortCol: "retorno_real_aa",
@@ -19,15 +20,15 @@
   };
 
   const PORT_LABELS = {
-    conservadora: "Conservadora (Mín. Variância)",
-    equilibrada: "Equilibrada (Máx. Sharpe)",
-    arrojada: "Arrojada (Crescimento Real)",
+    conservadora: "Conservadora (Vol-Alvo 2,5%)",
+    equilibrada: "Equilibrada (Vol-Alvo 6,5%)",
+    arrojada: "Arrojada (Vol-Alvo 12,5%)",
   };
 
   const PORT_DESCRIPTIONS = {
-    conservadora: "Menor oscilação possível — foco em preservação de capital e liquidez.",
-    equilibrada: "Melhor equilíbrio entre retorno acima da inflação e risco assumido.",
-    arrojada: "Maior potencial de crescimento real no longo prazo, com oscilações mais fortes.",
+    conservadora: "Oscilação muito baixa (~2,5% a.a.) — proteção de capital com base no Tesouro Selic e IPCA+.",
+    equilibrada: "Equilíbrio real (~6,5% a.a.) — mistura Renda Fixa soberana/IPCA + ETFs de ações globais e locais.",
+    arrojada: "Crescimento de longo prazo (~12,5% a.a.) — foco em ETFs de ações (S&P 500 + Ibovespa) + IPCA+.",
   };
 
   const CLASS_COLORS = {
@@ -398,6 +399,52 @@
         </div>`
       )
       .join("");
+
+    renderTesouroHojeTable();
+  }
+
+  function renderTesouroHojeTable() {
+    const snap = STATE.data.tesouro_hoje || [];
+    const tbody = document.getElementById("tesouro-hoje-tbody");
+    const titleEl = document.getElementById("tesouro-hoje-title");
+    if (!snap.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b">Cotações diárias do Tesouro Direto indisponíveis no cache atual.</td></tr>`;
+      return;
+    }
+
+    const refDate = fmtDateBR(snap[0].data_ref);
+    titleEl.textContent = `🏛️ Cotações e Taxas Reais do Tesouro Direto Hoje (Ref. ${refDate})`;
+
+    const filtered =
+      STATE.tesouroFilter === "TODOS"
+        ? snap
+        : snap.filter((row) => row.tipo_titulo === STATE.tesouroFilter);
+
+    function mapSeriesLabel(row) {
+      if (row.tipo_titulo === "Tesouro Selic") return "TESOURO_SELIC (Selic 2029)";
+      if (row.tipo_titulo === "Tesouro Prefixado") return "TESOURO_PREFIXADO (2–6 anos)";
+      if (row.tipo_titulo === "Tesouro IPCA+") {
+        if (row.prazo_anos >= 12) return "TESOURO_IPCA_LONGO (15+ anos)";
+        if (row.prazo_anos >= 4) return "TESOURO_IPCA_MEDIO (5–10 anos)";
+        return "Curto prazo / Cesta IMAB11";
+      }
+      return "-";
+    }
+
+    tbody.innerHTML = filtered
+      .map(
+        (r) => `
+        <tr>
+          <td><strong>${r.titulo}</strong></td>
+          <td>${fmtDateBR(r.vencimento)}</td>
+          <td class="num">${fmtNum(r.prazo_anos, 1)}</td>
+          <td class="num val-pos"><strong>${r.taxa_formatada}</strong></td>
+          <td class="num">${fmtNum(r.taxa_venda, 2)}%</td>
+          <td class="num">${fmtBRL(r.pu_base)}</td>
+          <td><span class="class-pill">${mapSeriesLabel(r)}</span></td>
+        </tr>`
+      )
+      .join("");
   }
 
   function renderArea1() {
@@ -420,11 +467,17 @@
       `Tabela Comparativa de Métricas Intrínsecas e Complementares — Últimos ${winLabel}`;
 
     const allAssets = computeWindowAssetsMetrics(win);
-    // Gráfico de dispersão exibe Grandes Blocos por padrão (ou todos se o usuário ativou "+ Ações Individuais")
-    const scatterAssets =
-      STATE.assetScope === "todos"
-        ? allAssets
-        : allAssets.filter((a) => a.classe !== "ACOES");
+    const scatterAssets = allAssets;
+
+    // Nota metodológica explícita do IMAB11 (backfill pré-IPO com NTN-Bs reais)
+    const imabAsset = STATE.data.ativos.find((a) => a.id_ativo === "IMAB11");
+    const imabNoteEl = document.getElementById("imab-method-note");
+    if (imabAsset && imabAsset.nota_metodologica) {
+      imabNoteEl.innerHTML = `<strong>ℹ️ Nota sobre o IMAB11 (10 anos):</strong> ${imabAsset.nota_metodologica}`;
+      imabNoteEl.classList.remove("hidden");
+    } else {
+      imabNoteEl.classList.add("hidden");
+    }
 
     // Scatter Risco x Retorno Real Líquido agrupado por classe
     const byClass = {};
@@ -486,24 +539,29 @@
     const baseList = [...(assetsInput || computeWindowAssetsMetrics(STATE.monthsWindow))];
     const q = (STATE.searchQuery || "").trim().toLowerCase();
 
-    let assets;
+    let assets = baseList;
+    if (STATE.assetScope === "TESOURO_DIRETO") {
+      assets = assets.filter((a) => a.classe === "TESOURO_DIRETO");
+    } else if (STATE.assetScope === "ETFS") {
+      assets = assets.filter((a) => a.classe === "ETF_BRASIL" || a.classe === "ETF_INTERNACIONAL");
+    } else if (STATE.assetScope === "RF_IMOVEL") {
+      assets = assets.filter(
+        (a) => a.classe === "RENDA_FIXA_CDI" || a.classe === "FII" || a.classe === "IMOVEL"
+      );
+    }
+
     const statusEl = document.getElementById("asset-search-status");
     if (q.length > 0) {
-      // Busca pesquisa em TODOS os ativos (inclusive ações individuais)
       assets = baseList.filter(
         (a) =>
           a.id_ativo.toLowerCase().includes(q) ||
           a.nome.toLowerCase().includes(q) ||
-          a.classe.toLowerCase().includes(q)
+          a.classe.toLowerCase().includes(q) ||
+          (a.taxa_hoje || "").toLowerCase().includes(q)
       );
-      statusEl.textContent = `Busca ativa: ${assets.length} ativo(s) encontrado(s) (incluindo ações individuais).`;
-    } else if (STATE.assetScope === "blocos") {
-      assets = baseList.filter((a) => a.classe !== "ACOES");
-      const hiddenCount = baseList.length - assets.length;
-      statusEl.textContent = `Exibindo ${assets.length} grandes blocos (${hiddenCount} ações individuais disponíveis na busca).`;
+      statusEl.textContent = `Busca ativa: ${assets.length} bloco(s) encontrado(s).`;
     } else {
-      assets = baseList;
-      statusEl.textContent = `Exibindo todos os ${assets.length} ativos (blocos + ações individuais).`;
+      statusEl.textContent = `Exibindo ${assets.length} de ${baseList.length} grandes blocos.`;
     }
 
     const col = STATE.sortCol;
@@ -533,9 +591,14 @@
         const riskCls =
           a.score_risco_0_100 < 30 ? "risk-low" : a.score_risco_0_100 < 60 ? "risk-med" : "risk-high";
         const realCls = a.retorno_real_aa >= 0 ? "val-pos" : "val-neg";
+        const extraSub = a.taxa_hoje
+          ? `${a.id_ativo} • <span style="color:#059669;font-weight:600">Hoje: ${a.taxa_hoje}</span>`
+          : a.id_ativo === "IMAB11" && a.nota_metodologica
+            ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO (2016–2019)</span>`
+            : a.id_ativo;
         return `
           <tr>
-            <td><strong>${a.nome}</strong><br><small style="color:#64748b">${a.id_ativo}</small></td>
+            <td><strong>${a.nome}</strong><br><small style="color:#64748b">${extraSub}</small></td>
             <td><span class="class-pill">${a.classe}</span></td>
             <td class="num">${a.meses_historico}</td>
             <td class="num">${fmtPct(a.retorno_nominal_aa)}</td>
@@ -964,6 +1027,24 @@
     STATE.data.ativos.forEach((a) => {
       assetsById[a.id_ativo] = a;
     });
+
+    // Atualiza nota transparente sobre o Ótimo Irrestrito (Máximo Sharpe) e teto de Crédito Privado
+    const unc = reg.otimo_irrestrito_sharpe;
+    const uncEl = document.getElementById("unconstrained-note-body");
+    if (unc && uncEl) {
+      const topPieces = Object.entries(unc.pesos || {})
+        .filter(([, w]) => w >= 0.01)
+        .sort((a, b) => b[1] - a[1])
+        .map(([aid, w]) => `<strong>${aid} (${fmtPct(w, 1)})</strong>`)
+        .join(", ");
+      const capPriv = Math.round((reg.teto_credito_privado || 0.2) * 100);
+      uncEl.innerHTML =
+        `Se rodarmos o otimizador puramente matemático de <em>Máximo Sharpe sem restrições</em>, a resposta teórica concentra quase todo o portfólio em pós-fixado e crédito privado: ${topPieces} ` +
+        `(retorno real de ${fmtPct(unc.retorno_real_aa)} a.a. com volatilidade aparente de apenas ${fmtPct(unc.volatilidade_aa)} a.a.). ` +
+        `<strong>Por que NÃO utilizamos essa saída na prática?</strong> (1) Títulos privados bancários (CDB/LCI) não mostram marcação a mercado diária na tela, dando a <em>falsa sensação</em> de risco quase zero quando na verdade possuem risco de crédito/emissor, limite de cobertura do FGC, iliquidez e risco de reinvestimento; ` +
+        `(2) Juro real brasileiro excepcional no passado distorce o Sharpe e expulsa renda variável, comprometendo o crescimento composto em horizontes de 15–20 anos e deixando o patrimônio 100% exposto ao risco Brasil/real. ` +
+        `Por isso, limitamos <strong>Crédito Privado em no máximo ${capPriv}%</strong>, utilizamos apenas <strong>ETFs de índices e Tesouro Direto</strong> (sem escolha arbitrária de ações individuais) e construímos os 3 perfis por <strong>Volatilidade-Alvo</strong> na Fronteira Eficiente.`;
+    }
 
     // Cards das 3 carteiras com descrição didática
     const container = document.getElementById("portfolio-summary-cards");
@@ -1684,7 +1765,16 @@
       });
     });
 
-    // Busca e escopo (Grandes Blocos vs. Todos) na Tabela Área 1
+    // Filtro de tipo de título na tabela "Tesouro Direto Hoje"
+    document.querySelectorAll("#tesouro-type-tabs .mini-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.tesouroFilter = btn.dataset.ttype;
+        syncMiniTabs("tesouro-type-tabs", STATE.tesouroFilter, "ttype");
+        renderTesouroHojeTable();
+      });
+    });
+
+    // Busca e filtro por classe na Tabela Área 1
     document.getElementById("asset-search-input").addEventListener("input", (e) => {
       STATE.searchQuery = e.target.value || "";
       renderAssetsTable();

@@ -65,12 +65,13 @@ def build_web_payload(
     meses_alinhados: int,
     macro_mensal: pd.DataFrame | None = None,
     retornos_individuais: dict[str, pd.Series] | None = None,
+    tesouro_snapshot: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Monta e valida o payload JSON completo para a interface web estática."""
     _validate_portfolio_regimes(opt_results, ativos_meta)
 
     ativos_records = metrics_df[list(RESUMO_METRICAS_COLUMNS)].to_dict(orient="records")
-    # Garante tipos nativos Python e anexa aliquota_ir para recálculo client-side por janela de meses
+    # Garante tipos nativos Python e anexa metadados extras (IR, taxa hoje, nota metodológica)
     for rec in ativos_records:
         for k, v in list(rec.items()):
             if isinstance(v, (np.floating,)):
@@ -78,7 +79,14 @@ def build_web_payload(
             elif isinstance(v, (np.integer,)):
                 rec[k] = int(v)
         aid = rec["id_ativo"]
-        rec["aliquota_ir"] = float(ativos_meta[aid]["aliquota_ir"])
+        meta_a = ativos_meta[aid]
+        rec["aliquota_ir"] = float(meta_a["aliquota_ir"])
+        if meta_a.get("titulo_ref_hoje"):
+            rec["titulo_ref_hoje"] = str(meta_a["titulo_ref_hoje"])
+        if meta_a.get("taxa_hoje"):
+            rec["taxa_hoje"] = str(meta_a["taxa_hoje"])
+        if meta_a.get("nota_metodologica"):
+            rec["nota_metodologica"] = str(meta_a["nota_metodologica"])
 
     regimes_payload: dict[str, Any] = {}
     for regime in ("com_imoveis", "sem_imoveis"):
@@ -88,6 +96,8 @@ def build_web_payload(
         regimes_payload[regime] = {
             "ativos_elegiveis": reg["ativos_elegiveis"],
             "rf_real_aa": float(reg["rf_real_aa"]),
+            "teto_credito_privado": float(reg.get("teto_credito_privado", 0.20)),
+            "otimo_irrestrito_sharpe": reg.get("otimo_irrestrito_sharpe"),
             "mu_mensal_map": {k: float(v) for k, v in mu_map.items()} if mu_map else {},
             "cov_mensal": cov_mat.tolist() if cov_mat is not None else [],
             "carteiras": reg["carteiras"],
@@ -126,6 +136,7 @@ def build_web_payload(
             "seed": int(config["monte_carlo"]["seed"]),
         },
         "macro": macro_summary,
+        "tesouro_hoje": tesouro_snapshot or [],
         "ativos": ativos_records,
         "series_mensais": series_mensais,
         "regimes": regimes_payload,

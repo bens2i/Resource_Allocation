@@ -91,8 +91,10 @@ def align_all_assets(
     market_data: dict[str, pd.DataFrame],
     manual_df: pd.DataFrame,
     end_date: date | None = None,
+    imab_proxy_df: pd.DataFrame | None = None,
+    tesouro_snapshot: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Sincroniza macro, Tesouro, mercado (com conversão USD->BRL) e ativos manuais.
+    """Sincroniza macro, Tesouro, mercado (com conversão USD->BRL e backfill IMA-B) e manuais.
 
     Retorna:
       - macro_mensal: DataFrame mensal (até janela_anos * 12 meses) sem NaN/Inf.
@@ -110,6 +112,20 @@ def align_all_assets(
     retornos_individuais: dict[str, pd.Series] = {}
     ativos_meta: dict[str, dict[str, Any]] = {}
 
+    snap_list = tesouro_snapshot or []
+
+    def _find_ref_bond(tipo_titulo: str, venc_ref: str | None) -> dict[str, Any] | None:
+        if not snap_list:
+            return None
+        same_type = [s for s in snap_list if s.get("tipo_titulo") == tipo_titulo]
+        if not same_type:
+            return None
+        if venc_ref:
+            for s in same_type:
+                if str(s.get("ano_vencimento")) == str(venc_ref):
+                    return s
+        return same_type[0]
+
     # 1. Tesouro Direto
     for item in config["tesouro_titulos"]:
         id_ativo = item["id_ativo"]
@@ -124,6 +140,7 @@ def align_all_assets(
             raise ValueError(f"Série mensal inválida para título do Tesouro '{id_ativo}'.")
         t_series.name = id_ativo
         retornos_individuais[id_ativo] = t_series
+        ref_bond = _find_ref_bond(item["tipo_titulo"], item.get("vencimento_ref"))
         ativos_meta[id_ativo] = {
             "id_ativo": id_ativo,
             "nome": item["nome"],
@@ -133,9 +150,16 @@ def align_all_assets(
             "aliquota_ir": float(item["aliquota_ir"]),
             "origem": "TESOURO",
             "meses_historico": int(len(t_series)),
+            "titulo_ref_hoje": ref_bond["titulo"] if ref_bond else None,
+            "taxa_hoje": ref_bond["taxa_formatada"] if ref_bond else None,
+            "nota_metodologica": (
+                f"Série histórica chain-linked de {item['tipo_titulo']} "
+                f"(prazo {item.get('prazo_min_anos', 1)}–{item.get('prazo_max_anos', 40)} anos) "
+                f"com marcação a mercado via Tesouro Transparente."
+            ),
         }
 
-    # 2. Mercado (Ações, ETFs, FIIs)
+    # 2. Mercado (ETFs e FIIs)
     for item in config["tickers_mercado"]:
         ticker = item["ticker"]
         id_ativo = ticker.replace(".SA", "")
@@ -149,6 +173,26 @@ def align_all_assets(
         if item["moeda"] == "USD":
             common = m_ret.index.intersection(ptax_var.index)
             m_ret = (1.0 + m_ret.loc[common]) * (1.0 + ptax_var.loc[common]) - 1.0
+
+        nota_metodologica: str | None = None
+        # Backfill explícito e transparente do IMAB11 pré-IPO (2016–2019) com proxy IMA-B de NTN-Bs reais
+        if id_ativo == "IMAB11" and imab_proxy_df is not None and not imab_proxy_df.empty:
+            p_series = imab_proxy_df["retorno_mensal"].astype(float).copy()
+            p_series.index = _to_month_end_index(pd.DatetimeIndex(p_series.index))
+            p_series = p_series[~p_series.index.duplicated(keep="last")].sort_index()
+            p_series = p_series.reindex(macro_idx).dropna()
+            first_real_dt = m_ret.index.min()
+            pre_ipo = p_series[p_series.index < first_real_dt]
+            if not pre_ipo.empty:
+                m_ret = pd.concat([pre_ipo, m_ret]).sort_index()
+                m_ret = m_ret[~m_ret.index.duplicated(keep="last")]
+                nota_metodologica = (
+                    f"Ajuste explícito: {len(pre_ipo)} meses pré-IPO do IMAB11 na B3 "
+                    f"({pre_ipo.index[0].strftime('%m/%Y')} a {pre_ipo.index[-1].strftime('%m/%Y')}) "
+                    f"completados com proxy IMA-B teórico calculado dos PUs reais de NTN-Bs do "
+                    f"Tesouro Transparente (taxa adm. 0,25% a.a.); demais {len(m_ret) - len(pre_ipo)} meses "
+                    f"são cotações reais da B3."
+                )
 
         if m_ret.empty or not np.isfinite(m_ret.to_numpy(dtype=float)).all():
             raise ValueError(f"Série mensal inválida para ativo de mercado '{ticker}'.")
@@ -164,6 +208,7 @@ def align_all_assets(
             "aliquota_ir": float(item["aliquota_ir"]),
             "origem": "MERCADO",
             "meses_historico": int(len(m_ret)),
+            "nota_metodologica": nota_metodologica,
         }
 
     # 3. Ativos Manuais (Imóveis, CDB, LCI etc.)

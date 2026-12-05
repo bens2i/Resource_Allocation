@@ -119,13 +119,21 @@ def test_exported_artifacts_valid_json_and_csv():
     assert np.isfinite(df[num_cols].to_numpy(dtype=float)).all()
 
     payload = json.loads(json_path.read_text(encoding="utf-8"))
-    for key in ("metadata", "macro", "ativos", "regimes", "fire_config"):
+    for key in ("metadata", "macro", "tesouro_hoje", "ativos", "regimes", "fire_config"):
         assert key in payload
+    assert len(payload["tesouro_hoje"]) >= 3
+    ativos_map = {a["id_ativo"]: a for a in payload["ativos"]}
+    assert all(a["classe"] != "ACOES" for a in payload["ativos"])
+    assert ativos_map["IMAB11"]["meses_historico"] == 120
+    assert "nota_metodologica" in ativos_map["IMAB11"]
+    assert "TESOURO_IPCA_MEDIO" in ativos_map and "TESOURO_IPCA_LONGO" in ativos_map
+
     assert set(payload["regimes"].keys()) == {"com_imoveis", "sem_imoveis"}
     for regime in ("com_imoveis", "sem_imoveis"):
         reg = payload["regimes"][regime]
         assert set(reg["carteiras"].keys()) == {"conservadora", "equilibrada", "arrojada"}
         assert set(reg["monte_carlo"].keys()) == {"conservadora", "equilibrada", "arrojada"}
+        assert reg.get("otimo_irrestrito_sharpe") is not None
         assert "mu_mensal_map" in reg and len(reg["mu_mensal_map"]) == len(reg["ativos_elegiveis"])
         assert "cov_mensal" in reg and len(reg["cov_mensal"]) == len(reg["ativos_elegiveis"])
         ativos_classe = {a["id_ativo"]: a["classe"] for a in payload["ativos"]}
@@ -133,8 +141,7 @@ def test_exported_artifacts_valid_json_and_csv():
             pesos = cart["pesos"]
             assert abs(sum(pesos.values()) - 1.0) < 1e-6
             assert all(w >= 0.0 for w in pesos.values())
-            for aid, w_val in pesos.items():
-                if ativos_classe.get(aid) == "ACOES":
-                    assert w_val == 0.0
+            priv_sum = sum(w for aid, w in pesos.items() if ativos_classe.get(aid) == "RENDA_FIXA_CDI")
+            assert priv_sum <= 0.205, f"Crédito privado excedeu teto de 20% em {regime}/{nome_cart}: {priv_sum}"
             if regime == "sem_imoveis":
                 assert pesos.get("IMOVEL_RESIDENCIAL", 0.0) == 0.0

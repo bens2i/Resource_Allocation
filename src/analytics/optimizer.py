@@ -263,6 +263,120 @@ def _compute_portfolio_stats(
     }
 
 
+PRIVATE_CREDIT_CAP: float = 0.20  # Teto máximo total para Crédito Privado (CDB/LCI/LCA)
+
+TARGET_VOL_PROFILES: dict[str, dict[str, float]] = {
+    "conservadora": {"target_vol": 0.025, "max_single": 0.65},
+    "equilibrada": {"target_vol": 0.065, "max_single": 0.45},
+    "arrojada": {"target_vol": 0.125, "max_single": 0.65},
+}
+
+
+def _solve_target_volatility(
+    mu_ann: np.ndarray,
+    cov_ann: np.ndarray,
+    target_vol: float,
+    private_credit_idx: list[int],
+    private_credit_cap: float = PRIVATE_CREDIT_CAP,
+    max_single_weight: float = 0.60,
+) -> np.ndarray:
+    """Maximiza o retorno real esperado sujeito a volatilidade <= target_vol e teto de crédito privado."""
+    n = len(mu_ann)
+    cap = max(max_single_weight, 1.0 / n + 1e-6)
+    reg_cov = cov_ann + np.eye(n) * 1e-9
+    bounds = [(0.0, cap)] * n
+
+    # Verifica se existe ao menos um ativo fora de crédito privado; senão relaxa teto
+    non_priv_count = n - len(private_credit_idx)
+    apply_priv_cap = len(private_credit_idx) > 0 and non_priv_count >= 1 and (non_priv_count * cap + private_credit_cap >= 1.0 - 1e-6)
+
+    constraints: list[dict[str, Any]] = [
+        {"type": "eq", "fun": lambda w: np.sum(w) - 1.0},
+        {
+            "type": "ineq",
+            "fun": lambda w: (target_vol**2) - float(w @ reg_cov @ w),
+        },
+    ]
+    if apply_priv_cap:
+        constraints.append(
+            {
+                "type": "ineq",
+                "fun": lambda w: private_credit_cap - float(np.sum(w[private_credit_idx])),
+            }
+        )
+
+    def neg_return(w: np.ndarray) -> float:
+        return -float(np.dot(w, mu_ann))
+
+    def neg_return_jac(w: np.ndarray) -> np.ndarray:
+        return -mu_ann
+
+    # Multi-start determinístico (inclui mínima variância respeitando teto de crédito privado)
+    min_var_constraints: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
+    if apply_priv_cap:
+        min_var_constraints.append(
+            {
+                "type": "ineq",
+                "fun": lambda w: private_credit_cap - float(np.sum(w[private_credit_idx])),
+            }
+        )
+    res_mv = minimize(
+        lambda w: float(w @ reg_cov @ w),
+        np.ones(n, dtype=float) / n,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=min_var_constraints,
+        options={"ftol": 1e-12, "maxiter": 500},
+    )
+    x_mv = _clean_weights(res_mv.x) if res_mv.success and np.isfinite(res_mv.x).all() else np.ones(n) / n
+
+    # Se até a mínima variância já excede target_vol, retorna a mínima variância respeitando o teto
+    mv_vol = float(np.sqrt(max(x_mv @ reg_cov @ x_mv, 0.0)))
+    if mv_vol >= target_vol - 1e-6:
+        return x_mv
+
+    starts = [x_mv]
+    # Combinações lineares entre mínima variância e ativos de maior retorno
+    top_idx = np.argsort(mu_ann)[::-1][: min(4, n)]
+    for idx in top_idx:
+        for alpha in (0.25, 0.55, 0.85):
+            cand = (1.0 - alpha) * x_mv
+            cand[idx] += alpha
+            cand = np.minimum(cand, cap)
+            if apply_priv_cap:
+                p_sum = float(np.sum(cand[private_credit_idx]))
+                if p_sum > private_credit_cap:
+                    cand[private_credit_idx] *= private_credit_cap / p_sum
+            s = float(np.sum(cand))
+            if s > 0:
+                starts.append(cand / s)
+
+    best_w = x_mv
+    best_ret = float(np.dot(x_mv, mu_ann))
+
+    for x0 in starts:
+        res = minimize(
+            neg_return,
+            x0,
+            method="SLSQP",
+            jac=neg_return_jac,
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-12, "maxiter": 600},
+        )
+        if res.success and np.isfinite(res.x).all():
+            w_cand = _clean_weights(res.x)
+            vol_cand = float(np.sqrt(max(w_cand @ reg_cov @ w_cand, 0.0)))
+            priv_cand = float(np.sum(w_cand[private_credit_idx])) if apply_priv_cap else 0.0
+            if vol_cand <= target_vol + 2e-3 and (not apply_priv_cap or priv_cand <= private_credit_cap + 2e-3):
+                r_cand = float(np.dot(w_cand, mu_ann))
+                if r_cand > best_ret:
+                    best_ret = r_cand
+                    best_w = w_cand
+
+    return _clean_weights(best_w)
+
+
 def optimize_regime(
     real_returns_aligned: pd.DataFrame,
     macro_mensal: pd.DataFrame,
@@ -333,41 +447,49 @@ def optimize_regime(
     if not (np.isfinite(mu_ann).all() and np.isfinite(cov_ann).all()):
         raise ValueError("Vetor de retornos esperados ou matriz de covariância contém NaN/Inf.")
 
-    # Teto de diversificação consistente para evitar concentração extrema em um único ativo
-    n_elig = len(eligible_ids)
-    cap_base = 0.40 if n_elig >= 4 else 1.0
-    cap_arr = 0.50 if n_elig >= 4 else 1.0
+    # Índices de Crédito Privado (RENDA_FIXA_CDI) para aplicar o teto de 20%
+    private_credit_idx = [
+        i for i, aid in enumerate(eligible_ids) if ativos_meta[aid]["classe"] == "RENDA_FIXA_CDI"
+    ]
 
-    # 1. Carteira Conservadora (Mínima Variância — foco em preservação de capital e baixa oscilação)
-    w_min_var = _solve_min_variance(cov_ann, max_weight=cap_base)
-    ret_min_var = float(np.dot(w_min_var, mu_ann))
+    # Ótimo irrestrito teórico de Máximo Sharpe (para transparência pedagógica no dashboard)
+    w_unconstrained_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa, max_weight=1.0)
+    otimo_irrestrito = _compute_portfolio_stats(
+        w_unconstrained_sharpe,
+        eligible_ids,
+        all_ids,
+        aligned_sub,
+        mu_mensal,
+        cov_mensal,
+        cdi_real_common,
+        rf_real_aa,
+    )
 
-    # 2. Carteira Equilibrada (Máximo Sharpe Diversificada — melhor retorno real ajustado ao risco)
-    w_max_sharpe = _solve_max_sharpe(mu_ann, cov_ann, rf_real_aa, max_weight=cap_base)
-    ret_max_sharpe = float(np.dot(w_max_sharpe, mu_ann))
-
-    # 3. Carteira Arrojada (Crescimento Real Diversificado — busca o topo da fronteira diversificada)
-    sorted_mu = np.sort(mu_ann)[::-1]
-    # Retorno máximo factível respeitando cap_arr
-    max_feasible_ret = 0.0
-    rem = 1.0
-    for val in sorted_mu:
-        alloc = min(cap_arr, rem)
-        max_feasible_ret += alloc * float(val)
-        rem -= alloc
-        if rem <= 1e-9:
-            break
-
-    ret_arrojada_target = ret_max_sharpe + 0.78 * max(max_feasible_ret - ret_max_sharpe, 0.0)
-    if max_feasible_ret - ret_min_var > 1e-6:
-        w_arrojada = _solve_min_variance(
-            cov_ann,
-            target_return=ret_arrojada_target,
-            mu_ann=mu_ann,
-            max_weight=cap_arr,
-        )
-    else:
-        w_arrojada = w_max_sharpe.copy()
+    # Perfis práticos via Volatilidade-Alvo na Fronteira Eficiente + Teto de 20% em Crédito Privado
+    w_cons = _solve_target_volatility(
+        mu_ann=mu_ann,
+        cov_ann=cov_ann,
+        target_vol=TARGET_VOL_PROFILES["conservadora"]["target_vol"],
+        private_credit_idx=private_credit_idx,
+        private_credit_cap=PRIVATE_CREDIT_CAP,
+        max_single_weight=TARGET_VOL_PROFILES["conservadora"]["max_single"],
+    )
+    w_eq = _solve_target_volatility(
+        mu_ann=mu_ann,
+        cov_ann=cov_ann,
+        target_vol=TARGET_VOL_PROFILES["equilibrada"]["target_vol"],
+        private_credit_idx=private_credit_idx,
+        private_credit_cap=PRIVATE_CREDIT_CAP,
+        max_single_weight=TARGET_VOL_PROFILES["equilibrada"]["max_single"],
+    )
+    w_arr = _solve_target_volatility(
+        mu_ann=mu_ann,
+        cov_ann=cov_ann,
+        target_vol=TARGET_VOL_PROFILES["arrojada"]["target_vol"],
+        private_credit_idx=private_credit_idx,
+        private_credit_cap=PRIVATE_CREDIT_CAP,
+        max_single_weight=TARGET_VOL_PROFILES["arrojada"]["max_single"],
+    )
 
     # Fronteira Eficiente completa (curva teórica long-only 0 <= w <= 1)
     w_unconstrained_min = _solve_min_variance(cov_ann, max_weight=1.0)
@@ -398,15 +520,17 @@ def optimize_regime(
 
     carteiras = {
         "conservadora": _compute_portfolio_stats(
-            w_min_var, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
+            w_cons, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
         "equilibrada": _compute_portfolio_stats(
-            w_max_sharpe, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
+            w_eq, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
         "arrojada": _compute_portfolio_stats(
-            w_arrojada, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
+            w_arr, eligible_ids, all_ids, aligned_sub, mu_mensal, cov_mensal, cdi_real_common, rf_real_aa
         ),
     }
+    for k, prof in TARGET_VOL_PROFILES.items():
+        carteiras[k]["vol_alvo_aa"] = float(prof["target_vol"])
 
     # Validação obrigatória de pesos (Seção 6 do GEMINI.md)
     for nome_cart, cart in carteiras.items():
@@ -429,6 +553,8 @@ def optimize_regime(
         "regime": "com_imoveis" if include_real_estate else "sem_imoveis",
         "ativos_elegiveis": eligible_ids,
         "rf_real_aa": float(rf_real_aa),
+        "teto_credito_privado": float(PRIVATE_CREDIT_CAP),
+        "otimo_irrestrito_sharpe": otimo_irrestrito,
         "mu_mensal_map": {aid: float(mu_mensal[i]) for i, aid in enumerate(eligible_ids)},
         "cov_mensal_matrix": cov_mensal,
         "carteiras": carteiras,

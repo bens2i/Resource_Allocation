@@ -41,7 +41,9 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
 
     logger.info("2/6 Coletando séries históricas (BCB, Tesouro Transparente, yfinance e Manuais)...")
     bcb_data = collect_all_bcb(config, cache_dir=cache_dir)
-    tesouro_data = collect_all_tesouro(config, cache_dir=cache_dir)
+    tesouro_data, imab_proxy_df, tesouro_snapshot = collect_all_tesouro(
+        config, cache_dir=cache_dir, return_extras=True
+    )
     market_data = collect_all_market(config, cache_dir=cache_dir)
     manual_df = load_manual_assets(manual_csv)
 
@@ -52,6 +54,8 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         tesouro_data=tesouro_data,
         market_data=market_data,
         manual_df=manual_df,
+        imab_proxy_df=imab_proxy_df,
+        tesouro_snapshot=tesouro_snapshot,
     )
     macro_mensal = aligned["macro_mensal"]
     retornos_individuais = aligned["retornos_individuais"]
@@ -95,6 +99,7 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         meses_alinhados=len(retornos_alinhados),
         macro_mensal=macro_mensal,
         retornos_individuais=retornos_individuais,
+        tesouro_snapshot=tesouro_snapshot,
     )
     export_outputs(
         metrics_df=metrics_df,
