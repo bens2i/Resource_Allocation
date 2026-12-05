@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guia Educacional — Alocação de Capital, Risco &amp; FIRE</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">Guia Educacional • Linguagem Simples + Rigor Técnico</div>
+        <h1>Entenda Cada Métrica, Gráfico e Conceito do Dashboard</h1>
+        <p class="subtitle">Explicação acessível para quem está começando, mantendo a precisão matemática das finanças quantitativas.</p>
+      </div>
+      <div class="header-controls">
+        <a href="index.html" class="btn-back-dash">← Voltar ao Dashboard</a>
+      </div>
+    </div>
+    <nav class="subnav">
+      <div class="container subnav-links">
+        <a href="#macro">1. Macro</a>
+        <a href="#metricas">2. Métricas de Risco</a>
+        <a href="#indices-eficiencia">3. Omega, Sharpe &amp; cia</a>
+        <a href="#fronteira-perfis">4. Fronteira &amp; Perfis</a>
+        <a href="#credito-privado">5. Crédito Privado</a>
+        <a href="#rebalanceamento">6. Rebalanceamento</a>
+        <a href="#monte-carlo">7. Monte Carlo</a>
+        <a href="#fire-ciclo-vida">8. FIRE &amp; Ciclo de Vida</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container main-content edu-page">
+    <div class="disclaimer-banner" role="note">
+      <strong>⚠️ Aviso Importante — Caráter Exclusivamente Educacional:</strong>
+      Todo o conteúdo deste guia e do dashboard tem finalidade exclusivamente educativa, informativa e estatística. Nada aqui constitui recomendação de investimento, consultoria financeira ou oferta de ativos. Rentabilidade passada não garante rentabilidade futura.
+    </div>
+
+    <!-- 1. MACRO -->
+    <section id="macro" class="edu-section-block card">
+      <span class="section-tag">Tópico 1</span>
+      <h2>Panorama Macroeconômico (IPCA, IGP-M, Selic, CDI, PTAX e Juros Reais)</h2>
+      <p class="edu-lead">Antes de comparar investimentos, precisamos saber quanto o dinheiro perdeu de valor (inflação) e quanto paga o investimento mais seguro do país (juros básicos).</p>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>IPCA (Inflação Oficial — IBGE)</h4>
+          <p>Mede o aumento médio dos preços do dia a dia das famílias brasileiras (mercado, aluguel, saúde, transporte). Se um investimento rendeu 8% no ano e o IPCA foi 5%, você <strong>não</strong> ficou 8% mais rico — seu ganho real foi de apenas ~2,86%.</p>
+        </div>
+        <div class="edu-item">
+          <h4>IGP-M (FGV)</h4>
+          <p>Índice de inflação muito influenciado pelo dólar e por preços no atacado. Historicamente usado como referência em contratos de aluguel e tarifas.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Selic Over &amp; CDI Atual (Banco Central)</h4>
+          <p>A <strong>Selic</strong> é a taxa básica de juros da economia (remunera o Tesouro Selic). O <strong>CDI</strong> é a taxa de empréstimos entre bancos — anda praticamente colado na Selic Over (cerca de 0,10 ponto abaixo da Meta Selic do Copom).</p>
+        </div>
+        <div class="edu-item">
+          <h4>Dólar PTAX</h4>
+          <p>Cotação oficial de referência do dólar americano publicada diariamente pelo Banco Central. Impacta diretamente ativos internacionais como o ETF S&amp;P 500 em reais (<code>IVVB11</code>).</p>
+        </div>
+        <div class="edu-item">
+          <h4>Juros Reais (Equação de Fisher)</h4>
+          <p>É o rendimento dos juros <strong>já descontada a inflação</strong>. Não se calcula simplesmente subtraindo (Selic − IPCA), mas dividindo os fatores: <code>((1 + Juros) / (1 + IPCA)) − 1</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. MÉTRICAS DE RISCO E RETORNO -->
+    <section id="metricas" class="edu-section-block card">
+      <span class="section-tag">Tópico 2</span>
+      <h2>Como Ler o Gráfico de Dispersão e a Tabela de Métricas</h2>
+      <p class="edu-lead">No gráfico de dispersão, cada bolha representa um investimento. <strong>Mais para cima</strong> significa maior retorno real acima da inflação; <strong>mais para a esquerda</strong> significa menos sustos (menor oscilação). O "paraíso" do investidor é o <em>canto superior esquerdo</em>.</p>
+
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>Retorno Nominal vs. Líquido vs. Real</h4>
+          <p><strong>Nominal:</strong> ganho bruto na tela antes de impostos e inflação.<br>
+          <strong>Líquido:</strong> já descontando a alíquota efetiva de Imposto de Renda (ex.: 15% na renda fixa/ETFs; 0% na LCI isenta).<br>
+          <strong>Real (Fisher):</strong> ganho líquido acima do IPCA — é o único que realmente aumenta seu poder de compra.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Volatilidade Anualizada (Vol. a.a.)</h4>
+          <p>Mede o quanto o preço balança para cima e para baixo em torno da média (desvio-padrão mensal × √12). Tesouro Selic oscila ~1% a.a.; Bolsa brasileira oscila ~20% a.a. Quanto maior, mais estômago o investidor precisa ter.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Downside Deviation (Risco de Queda)</h4>
+          <p>Diferente da volatilidade comum (que "pune" um ativo até quando ele sobe muito rápido!), o Downside mede <strong>apenas a oscilação ruim</strong> — ou seja, os meses em que o investimento rendeu <em>abaixo do CDI</em>.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Max Drawdown (Max DD) e Tempo de Recuperação</h4>
+          <p><strong>Max DD:</strong> pior queda acumulada do topo ao fundo no período analisado (ex.: <code>-37%</code> significa que quem entrou no pior dia viu R$ 100 virarem R$ 63).<br>
+          <strong>Recuperação (meses):</strong> maior número seguido de meses que o investimento levou abaixo do pico anterior até empatar novamente.</p>
+        </div>
+        <div class="edu-item">
+          <h4>VaR 95% e CVaR 95% Mensais</h4>
+          <p><strong>VaR 95% (Value at Risk):</strong> corte dos 5% piores meses da história — mostra o tamanho de um "mês muito ruim" típico.<br>
+          <strong>CVaR 95% (Expected Shortfall):</strong> média das perdas quando o cenário fica <em>ainda pior</em> que o VaR 95% (cenário de crise severa, como 2008 ou pandemia).</p>
+        </div>
+        <div class="edu-item">
+          <h4>Risco Inflacionário, Liquidez e Score de Risco (0–100)</h4>
+          <p><strong>Risco Infl.:</strong> % de meses em que o retorno líquido perdeu para o IPCA.<br>
+          <strong>Liquidez (dias):</strong> prazo estimado para transformar o ativo em dinheiro na conta (1 dia no Tesouro Selic; 180 dias em um imóvel físico).<br>
+          <strong>Score Risco (0–100):</strong> nota única combinando Volatilidade (40%), Max DD (25%), CVaR 95% (20%) e Iliquidez (15%).</p>
+        </div>
+      </div>
+
+      <div class="edu-callout">
+        <strong>ℹ️ Ajuste Metodológico do IMAB11 (Histórico de 20 anos):</strong> O ETF <code>IMAB11</code> só estreou na B3 em maio de 2019. Para que sua série cubra o ciclo completo de 20 anos (2006–2026) sem distorção de janela curta, os meses anteriores ao IPO foram completados com um <em>proxy IMA-B teórico</em> calculado diretamente dos PUs reais de títulos NTN-B do Tesouro Transparente (descontada a taxa de administração de 0,25% a.a.). A partir de jun/2019, todos os dados são cotações reais da B3.
+      </div>
+    </section>
+
+    <!-- 3. ÍNDICES DE EFICIÊNCIA (DESTAQUE OMEGA) -->
+    <section id="indices-eficiencia" class="edu-section-block card">
+      <span class="section-tag">Tópico 3 — Destaque Quantitativo</span>
+      <h2>Índices de Eficiência: Omega (Ω), Sharpe, Sortino, Treynor e Modigliani (M²)</h2>
+      <p class="edu-lead">Não basta olhar qual ativo rendeu mais — precisamos saber <strong>quanto retorno extra ele entregou para cada unidade de risco assumido</strong>. No dashboard, damos destaque especial ao <strong>Índice Omega</strong>.</p>
+
+      <div class="edu-highlight-box">
+        <h3>⭐ Índice Omega (Ω) — Por que ele é nosso indicador principal?</h3>
+        <p>
+          Criado por Con Keating e William Shadwick (2002), o <strong>Índice Omega</strong> responde a uma pergunta simples e intuitiva:
+          <em>"Somando tudo o que este investimento ganhou acima do CDI e dividindo por tudo o que ele perdeu abaixo do CDI, qual é a razão entre vitórias e derrotas?"</em>
+        </p>
+        <p class="formula-line"><strong>Fórmula:</strong> <code>Ω(L) = Σ max(r_t − L, 0) / Σ max(L − r_t, 0)</code>, usando o CDI líquido mensal como linha de corte <code>L</code>.</p>
+        <ul>
+          <li><strong>Vantagem gigante sobre o Sharpe:</strong> o Sharpe assume que retornos seguem uma "curva em sino" simétrica (distribuição normal) e só enxerga média e variância. Já o <strong>Omega usa 100% da distribuição real</strong> — capturando automaticamente assimetria e caudas pesadas (crashes raros e violentos).</li>
+          <li><strong>Como ler:</strong> <code>Ω = 1,00</code> significa empate entre ganhos acima do CDI e perdas abaixo do CDI. <strong>Quanto maior acima de 1,00, melhor</strong> (ex.: <code>Ω = 2,00</code> indica que o volume de ganhos acima do CDI foi o dobro das perdas abaixo dele).</li>
+        </ul>
+      </div>
+
+      <div class="table-wrap" style="margin-top:16px">
+        <table class="data-table edu-table">
+          <thead>
+            <tr>
+              <th>Índice</th>
+              <th>O que mede (em linguagem simples)</th>
+              <th>Fórmula</th>
+              <th>Quando usar / Limitação</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Omega (Ω)</strong> ⭐</td>
+              <td>Razão entre todos os ganhos acima do CDI e todas as perdas abaixo do CDI.</td>
+              <td><code>Σ max(r−L, 0) / Σ max(L−r, 0)</code></td>
+              <td><strong>Mais completo:</strong> captura assimetria e crises extremas sem assumir distribuição normal.</td>
+            </tr>
+            <tr>
+              <td><strong>Sharpe</strong></td>
+              <td>Retorno extra acima do CDI por unidade de volatilidade total.</td>
+              <td><code>(R_líq − CDI_líq) / Vol</code></td>
+              <td>Clássico de mercado, mas pune oscilações positivas e ignora caudas pesadas.</td>
+            </tr>
+            <tr>
+              <td><strong>Sortino</strong></td>
+              <td>Retorno extra acima do CDI por unidade de risco <em>apenas de queda</em>.</td>
+              <td><code>(R_líq − CDI_líq) / Downside</code></td>
+              <td>Melhor que o Sharpe para ativos assimétricos (não penaliza fortes altas).</td>
+            </tr>
+            <tr>
+              <td><strong>Treynor</strong></td>
+              <td>Retorno extra acima do CDI por unidade de risco sistêmico de bolsa (Beta vs. Ibovespa).</td>
+              <td><code>(R_líq − CDI_líq) / β_IBOV</code></td>
+              <td>Útil para comparar fundos/ETFs de ações diversificados. Não se aplica a renda fixa pura (β ≈ 0).</td>
+            </tr>
+            <tr>
+              <td><strong>Modigliani (M²)</strong></td>
+              <td>Mostra qual retorno anual (%) o ativo teria entregado se tivesse exatamente a mesma volatilidade do Ibovespa.</td>
+              <td><code>CDI_líq + Sharpe × Vol_IBOV</code></td>
+              <td>Super intuitivo para leigos porque é expresso em <strong>% ao ano</strong>, diretamente comparável ao retorno da bolsa.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. FRONTEIRA EFICIENTE E PERFIS -->
+    <section id="fronteira-perfis" class="edu-section-block card">
+      <span class="section-tag">Tópico 4</span>
+      <h2>Fronteira Eficiente, Perfis por Volatilidade-Alvo, PCR/MCR e Correlação</h2>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>Fronteira Eficiente (Prática vs. Teórica)</h4>
+          <p>A <strong>linha azul sólida</strong> mostra as melhores combinações possíveis respeitando o teto prudencial de 20% em Crédito Privado — por isso as 3 estrelas ficam exatamente sobre ela. A <strong>linha cinza tracejada</strong> mostra o limite teórico sem nenhuma restrição (onde o otimizador concentraria &gt;80% em LCI bancária).</p>
+        </div>
+        <div class="edu-item">
+          <h4>Os 3 Perfis por Volatilidade-Alvo</h4>
+          <p><strong>Conservadora (Vol-Alvo 2,5% a.a.):</strong> preservação de capital e baixa oscilação.<br>
+          <strong>Equilibrada (Vol-Alvo 6,5% a.a.):</strong> equilíbrio entre Renda Fixa soberana/IPCA e ETFs de ações globais.<br>
+          <strong>Arrojada (Vol-Alvo 12,5% a.a.):</strong> multiplicação real em horizontes de 10–20 anos, aceitando quedas temporárias maiores.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Por que usamos ETFs de Índices (e não ações individuais)?</h4>
+          <p>ETFs de índices amplos (<code>IVVB11</code>, <code>BOVA11</code>, <code>DIVO11</code>, <code>IMAB11</code>) simplificam a montagem, eliminam o risco específico de uma empresa quebrar e evitam o <em>viés de retrospectiva</em> (escolher hoje ações que brilharam no passado).</p>
+        </div>
+        <div class="edu-item">
+          <h4>Contribuição ao Risco (PCR e MCR)</h4>
+          <p>Um ativo volátil pode ter apenas 15% do dinheiro investido, mas responder por 50% do balanço total da carteira (<strong>PCR</strong>). O <strong>MCR</strong> mede quanto a volatilidade total da carteira sobe se você adicionar mais daquele ativo.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Matriz de Correlação (−1 a +1)</h4>
+          <p><strong>+1,00 (vermelho):</strong> dois ativos sobem e caem juntos (pouca diversificação).<br>
+          <strong>0,00 (branco):</strong> movimentos independentes.<br>
+          <strong>Negativo (azul):</strong> excelente diversificador — quando um cai, o outro costuma segurar ou subir.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CRÉDITO PRIVADO E ÓTIMO IRRESTRITO -->
+    <section id="credito-privado" class="edu-section-block card">
+      <span class="section-tag">Tópico 5</span>
+      <h2>Por que Limitamos Crédito Privado em 20% (e Não Usamos o Ótimo Irrestrito)?</h2>
+      <p class="edu-lead">Se rodarmos o otimizador puramente matemático de Máximo Sharpe sem travas, ele manda colocar mais de 90% do patrimônio em LCI IPCA+ e Tesouro Selic. Por que isso é uma armadilha na prática?</p>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>1. Volatilidade Mascarada ("Volatility Laundering")</h4>
+          <p>Títulos bancários (CDB, LCI, LCA) são marcados "na curva" na tela da corretora — não mostram oscilações diárias de preço como o Tesouro IPCA+ ou ações. Isso cria a <strong>falsa sensação</strong> de que crédito privado tem menos risco do que títulos públicos, quando na realidade o emissor é um banco (mais arriscado que o Tesouro Nacional!).</p>
+        </div>
+        <div class="edu-item">
+          <h4>2. Risco de Crédito, FGC e Iliquidez</h4>
+          <p>O Fundo Garantidor de Créditos (FGC) tem limite por CPF/instituição e teto global a cada 4 anos. Além disso, LCIs costumam travar o dinheiro até o vencimento (ou cobram deságio pesado no mercado secundário).</p>
+        </div>
+        <div class="edu-item">
+          <h4>3. Risco de Reinvestimento e Juros Compostos</h4>
+          <p>Nada garante que uma LCI vai pagar IPCA+6% quando vencer daqui a 3 anos. Além disso, em horizontes de 20 anos, abrir mão de crescimento real composto em ativos globais (<code>IVVB11</code>) deixa seu patrimônio 100% concentrado em moeda e risco fiscal brasileiros.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. REBALANCEAMENTO E CICLO DE JUROS -->
+    <section id="rebalanceamento" class="edu-section-block card">
+      <span class="section-tag">Tópico 6</span>
+      <h2>Rebalanceamento, Momento de Entrada &amp; Ciclo de Juros</h2>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>1. Alocação Estratégica vs. Banda Tática</h4>
+          <p>Com a Selic alta, o carrego da renda fixa é tentador — mas esperar os juros caírem para migrar para Prefixado, IPCA+ ou Bolsa costuma falhar porque o mercado antecipa o corte nos preços <em>antes</em> do Copom agir. Use uma <strong>Alocação Estratégica</strong> estrutural que sobreviva a qualquer ciclo e, no máximo, ajuste uma <strong>banda tática moderada</strong> (±5% a ±10%).</p>
+        </div>
+        <div class="edu-item">
+          <h4>2. Por que Rebalancear é Obrigatório</h4>
+          <p>Sem rebalancear, um rali forte transforma uma carteira 50/50 em 75/25, aumentando seu risco justamente no topo do ciclo. Voltar aos pesos-alvo força automaticamente a disciplina de <strong>realizar lucro no que esticou</strong> e <strong>comprar barato o que ficou para trás</strong>.</p>
+        </div>
+        <div class="edu-item">
+          <h4>3. Como Rebalancear Pagando Menos Imposto</h4>
+          <p>Na fase de acumulação, direcione os <strong>novos aportes mensais</strong> para os blocos que ficaram abaixo da meta — reequilibrando com <strong>zero venda e zero IR</strong>. Para carteiras maduras, use revisão semestral/anual ou por bandas (±5 p.p.).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. MONTE CARLO -->
+    <section id="monte-carlo" class="edu-section-block card">
+      <span class="section-tag">Tópico 7</span>
+      <h2>Simulação de Monte Carlo &amp; Risco de Curto Prazo</h2>
+      <p class="edu-lead">Em vez de assumir uma linha reta irreal de retorno fixo todo ano, o computador sorteia <strong>2.000 futuros possíveis</strong> para os próximos 20 anos respeitando a volatilidade e a correlação histórica entre os ativos (Decomposição de Cholesky), tudo já descontado da inflação.</p>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>Como ler os Percentis (P10, P25, P50, P75, P90)</h4>
+          <p><strong>Mediana (P50):</strong> cenário central (metade dos futuros termina acima, metade abaixo).<br>
+          <strong>P10 (Estresse/Pessimista):</strong> apenas 10% dos 2.000 cenários foram piores que essa linha.<br>
+          <strong>P90 (Otimista):</strong> apenas 10% dos cenários foram melhores que essa linha.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Probabilidade de Retorno Real Negativo por Ano</h4>
+          <p>Mostra a chance de terminar o ano com <em>menos poder de compra</em> do que começou. Evidencia uma regra fundamental: carteiras mais arrojadas têm risco real de ficar no vermelho nos primeiros 1 a 3 anos, mas essa probabilidade cai drasticamente conforme o prazo se aproxima de 10–20 anos.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. FIRE & CICLO DE VIDA -->
+    <section id="fire-ciclo-vida" class="edu-section-block card">
+      <span class="section-tag">Tópico 8</span>
+      <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida</h2>
+      <div class="edu-dl-grid">
+        <div class="edu-item">
+          <h4>Risco de Ruína e SWR (Taxa Segura de Retirada)</h4>
+          <p><strong>Risco de Ruína:</strong> % das simulações em que o patrimônio chega a R$ 0 antes da expectativa de vida escolhida (meta prudente: ≤ 5%).<br>
+          <strong>SWR:</strong> percentual máximo do patrimônio inicial no FIRE que você pode sacar por ano mantendo o risco de ruína ≤ 5%.</p>
+        </div>
+        <div class="edu-item">
+          <h4>Renda Perpétua vs. Consumo Programado do Principal</h4>
+          <p><strong>Renda Perpétua:</strong> gasta apenas o juro real esperado sem mexer no principal (deixa o patrimônio inteiro de herança).<br>
+          <strong>Consumo Programado do Principal:</strong> permite uma renda mensal maior ao consumir gradualmente o patrimônio até a expectativa de vida.</p>
+        </div>
+      </div>
+
+      <div class="rules-strip" style="margin-top:14px">
+        <div class="rule-box">
+          <h4>Fatores por Etapa Etária</h4>
+          <ul>
+            <li><strong>&lt; 35 anos (Construção):</strong> 0,75× do gasto base</li>
+            <li><strong>35–54 anos (Maturidade Produtiva):</strong> 1,00× (pico familiar)</li>
+            <li><strong>55–69 anos (Aposentadoria Ativa / Go-Go):</strong> 0,80×</li>
+            <li><strong>70–79 anos (Aposentadoria Tranquila / Slow-Go):</strong> 0,70×</li>
+            <li><strong>≥ 80 anos (Longevidade &amp; Saúde / No-Go):</strong> 0,85×</li>
+          </ul>
+        </div>
+        <div class="rule-box">
+          <h4>Adicional por Filhos &amp; Gatilho de Ninho Vazio</h4>
+          <ul>
+            <li><strong>0 filhos:</strong> +0%</li>
+            <li><strong>1 filho (caçula &lt; 23 anos):</strong> +25%</li>
+            <li><strong>2 filhos (caçula &lt; 23 anos):</strong> +45%</li>
+            <li><strong>3+ filhos (caçula &lt; 23 anos):</strong> +60%</li>
+            <li><strong>Caçula ≥ 23 anos (Independência):</strong> zera automaticamente (+0%)</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 style="margin:18px 0 10px;font-size:1rem">Embasamento Empírico da Curva de Gastos</h3>
+      <div class="edu-grid">
+        <div class="edu-card">
+          <h4>Franco Modigliani (Prêmio Nobel)</h4>
+          <div class="edu-work">Hipótese do Ciclo de Vida (Life-Cycle Hypothesis)</div>
+          <p>Indivíduos suavizam o consumo ao longo da vida, acumulando patrimônio na fase produtiva e desacumulando de forma planejada na aposentadoria.</p>
+        </div>
+        <div class="edu-card">
+          <h4>Gourinchas &amp; Parker (2002)</h4>
+          <div class="edu-work">Consumption over the Life Cycle (Econometrica)</div>
+          <p>Demonstra empiricamente o formato de "corcova" (hump-shaped) do consumo familiar, atingindo o pico entre 40 e 50 anos devido à composição familiar e filhos.</p>
+        </div>
+        <div class="edu-card">
+          <h4>David Blanchett (Morningstar, 2014)</h4>
+          <div class="edu-work">Retirement Spending Smile</div>
+          <p>Documenta o "Sorriso de Gastos na Aposentadoria": queda real dos gastos nas fases Go-Go e Slow-Go seguida por leve elevação após os 80 anos por saúde.</p>
+        </div>
+        <div class="edu-card">
+          <h4>IBGE — POF</h4>
+          <div class="edu-work">Pesquisa de Orçamentos Familiares (Brasil)</div>
+          <p>Confirma no Brasil o pico de despesas com educação, habitação e dependentes na meia-idade e maior peso de saúde e medicamentos acima de 75–80 anos.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Guia Educacional • Dashboard Público de Alocação de Capital, Risco &amp; FIRE.</span>
+      <a href="index.html" style="color:var(--primary);font-weight:700;text-decoration:none">← Voltar ao Dashboard</a>
+    </div>
+  </footer>
+</body>
+</html>

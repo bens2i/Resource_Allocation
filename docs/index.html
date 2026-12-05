@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-badge">JAMstack • 100% Determinístico</div>
         <h1>Alocação de Capital, Risco &amp; FIRE por Ciclo de Vida</h1>
-        <p class="subtitle" id="meta-subtitle">Carregando séries históricas de 10 anos...</p>
+        <p class="subtitle" id="meta-subtitle">Carregando séries históricas de até 20 anos...</p>
       </div>
       <div class="header-controls">
         <div class="regime-switch-wrap">
@@ -34,16 +34,18 @@
       <div class="container subnav-links">
         <a href="#area-1">1. Panorama Macro &amp; Ativos</a>
         <a href="#area-2">2. Alocação Ótima</a>
-        <a href="#area-3">3. Monte Carlo &amp; Curto Prazo</a>
-        <a href="#area-4">4. Simulador FIRE &amp; Ciclo de Vida</a>
+        <a href="#area-3">3. Monte Carlo</a>
+        <a href="#area-4">4. Simulador FIRE</a>
+        <a href="educacional.html" target="_blank" rel="noopener" class="nav-edu-pill">📚 Guia Educacional (Entenda Tudo)</a>
       </div>
     </nav>
   </header>
 
   <main class="container main-content">
     <div class="disclaimer-banner" role="note">
-      <strong>⚠️ Aviso Importante — Caráter Exclusivamente Educacional:</strong>
-      Este dashboard é uma ferramenta estatística e educativa de livre consulta. Os dados históricos, métricas de risco, carteiras da fronteira eficiente e simulações FIRE apresentados <strong>não constituem recomendação de investimento</strong>, consultoria financeira personalizada ou oferta de compra/venda de ativos. Rentabilidade passada não garante resultados futuros.
+      <strong>⚠️ Aviso Educacional:</strong>
+      Este dashboard tem caráter estritamente <strong>educativo e estatístico</strong> — não constitui recomendação de investimento, consultoria financeira ou oferta de ativos. Rentabilidade passada não garante resultados futuros.
+      <a href="educacional.html" target="_blank" rel="noopener" class="inline-edu-link">Novo por aqui? Abra o Guia Educacional →</a>
     </div>
     <div id="load-error" class="alert-error hidden"></div>
 
@@ -54,17 +56,13 @@
           <span class="section-tag">Área 1</span>
           <h2>Panorama Macroeconômico e Risco × Retorno dos Ativos</h2>
         </div>
-        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        <div class="header-actions-inline">
+          <a href="educacional.html#macro" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender Macro &amp; Métricas →</a>
+          <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
       </div>
 
       <div class="kpi-grid kpi-grid-6" id="macro-cards"></div>
-
-      <div class="guide-box">
-        <strong>ℹ️ Como ler os indicadores macro:</strong>
-        <strong>IPCA</strong> e <strong>IGP-M</strong> medem a inflação acumulada em 12 meses (o quanto seu dinheiro perdeu poder de compra).
-        <strong>Selic Over</strong> e <strong>CDI</strong> mostram a taxa básica anualizada vigente no último dia útil publicado pelo Banco Central.
-        <strong>Dólar PTAX</strong> é a cotação oficial de fechamento mais recente do Banco Central, e <strong>Juros Reais</strong> é o ganho da Selic já descontada a inflação (IPCA).
-      </div>
 
       <!-- Barra interativa de seleção de meses -->
       <div class="toolbar-card window-toolbar">
@@ -77,21 +75,21 @@
           </div>
           <input type="range" id="months-slider" class="range-slider" min="12" max="240" step="1" value="240" />
           <div class="range-marks">
-            <span>12m (1 ano)</span>
-            <span>60m (5 anos)</span>
-            <span>120m (10 anos)</span>
-            <span>180m (15 anos)</span>
-            <span>240m (20 anos / Máx)</span>
+            <span>12m (1a)</span>
+            <span>60m (5a)</span>
+            <span>120m (10a)</span>
+            <span>180m (15a)</span>
+            <span>240m (20a / Máx)</span>
           </div>
         </div>
         <div class="toolbar-group">
           <span class="control-label">Atalhos de Período</span>
           <div class="mini-tabs" id="months-presets">
             <button type="button" class="mini-tab" data-months="12">12m</button>
-            <button type="button" class="mini-tab" data-months="36">36m (3a)</button>
-            <button type="button" class="mini-tab" data-months="60">60m (5a)</button>
+            <button type="button" class="mini-tab" data-months="36">36m</button>
+            <button type="button" class="mini-tab" data-months="60">60m</button>
             <button type="button" class="mini-tab" data-months="120">120m (10a)</button>
-            <button type="button" class="mini-tab" data-months="180">180m (15a)</button>
+            <button type="button" class="mini-tab" data-months="180">180m</button>
             <button type="button" class="mini-tab active" data-months="240">240m (20a)</button>
           </div>
         </div>
@@ -101,15 +99,9 @@
         <div class="card-header">
           <div>
             <h3 id="scatter-title">Dispersão: Risco (Volatilidade a.a.) × Retorno Real Líquido a.a. — Histórico Completo (20 anos)</h3>
-            <p class="card-desc" id="scatter-subtitle">
-              Métricas calculadas sobre todo o histórico disponível (até 240 meses / 20 anos por ativo), descontando IR efetivo e inflação (IPCA, Equação de Fisher).
-            </p>
+            <p class="card-desc" id="scatter-subtitle">Métricas líquidas de IR e deflacionadas pelo IPCA (Equação de Fisher).</p>
           </div>
-        </div>
-        <div class="guide-box guide-inline">
-          <strong>ℹ️ Como ler este gráfico:</strong> Cada bolha é um investimento (incluindo Renda Fixa, Tesouro Direto, ETFs, FIIs, Ações da B3 e Imóvel).
-          <strong>Mais para cima</strong> = maior ganho real acima da inflação. <strong>Mais para a esquerda</strong> = menos sustos e menor oscilação.
-          O melhor ponto é o <em>canto superior esquerdo</em> (bom retorno com baixo risco). Bolhas maiores indicam maior Score de Risco (0–100).
+          <a href="educacional.html#metricas" target="_blank" rel="noopener" class="edu-link-sm">📖 Como ler?</a>
         </div>
         <div id="chart-scatter" class="chart-box chart-md"></div>
       </div>
@@ -117,10 +109,12 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 id="table-title">Tabela Comparativa de Métricas Intrínsecas e Complementares — Últimos 120 meses (10 anos)</h3>
-            <p class="card-desc">
-              Todos os grandes blocos de alocação (Tesouro Direto por vencimento, ETFs de índices Brasil e Globais, FII, Renda Fixa Privada e Imóvel). Use a barra de busca ou os filtros por classe para localizar qualquer ativo.
-            </p>
+            <h3 id="table-title">Tabela Comparativa de Métricas &amp; Eficiência — Últimos 240 meses (20 anos)</h3>
+            <p class="card-desc">Clique nos cabeçalhos para ordenar. Destaque para <strong>Omega (Ω)</strong>, acompanhado por Sharpe, Sortino, Treynor e Modigliani (M²).</p>
+          </div>
+          <div class="header-actions-inline">
+            <a href="educacional.html#indices-eficiencia" target="_blank" rel="noopener" class="edu-link-sm">📖 Omega, Sharpe, Sortino, Treynor e M²</a>
+            <a href="educacional.html#metricas" target="_blank" rel="noopener" class="edu-link-sm">📖 Glossário de Colunas</a>
           </div>
         </div>
         <div class="table-search-bar">
@@ -129,65 +123,47 @@
               type="search"
               id="asset-search-input"
               class="input-field"
-              placeholder="🔍 Buscar ativo, ticker ou classe (ex.: IPCA, 2035, 2045, IMAB11, IVVB11, BOVA11, Imóvel, CDI)..."
+              placeholder="🔍 Buscar ativo, ticker ou classe (ex.: IPCA, 2035, 2045, IMAB11, IVVB11, DIVO11, Imóvel)..."
               autocomplete="off"
             />
           </div>
           <div class="mini-tabs" id="asset-scope-tabs">
-            <button type="button" class="mini-tab active" data-scope="TODOS">Todos os Blocos</button>
+            <button type="button" class="mini-tab active" data-scope="TODOS">Todos</button>
             <button type="button" class="mini-tab" data-scope="TESOURO_DIRETO">Tesouro / IMA-B</button>
-            <button type="button" class="mini-tab" data-scope="ETFS">ETFs Renda Variável</button>
+            <button type="button" class="mini-tab" data-scope="ETFS">ETFs Ações</button>
             <button type="button" class="mini-tab" data-scope="RF_IMOVEL">RF Privada / FII / Imóvel</button>
           </div>
           <span class="search-status" id="asset-search-status"></span>
         </div>
-        <div id="imab-method-note" class="guide-box guide-inline hidden"></div>
-        <details class="glossary-details">
-          <summary>📖 Entenda o que significa cada coluna desta tabela (clique para abrir)</summary>
-          <div class="glossary-grid">
-            <div><strong>Meses:</strong> Quantidade de meses reais disponíveis para o ativo dentro da janela selecionada (alguns ETFs mais novos têm menos de 120 meses).</div>
-            <div><strong>Ret. Nom. a.a.:</strong> Retorno médio anual bruto antes de impostos e antes da inflação.</div>
-            <div><strong>Ret. Líq. a.a.:</strong> Retorno anual já descontando a alíquota efetiva de Imposto de Renda (LCI é isenta = 0%).</div>
-            <div><strong>Ret. Real a.a.:</strong> Ganho verdadeiro acima da inflação (IPCA). É o que realmente aumenta seu poder de compra.</div>
-            <div><strong>Vol. a.a.:</strong> Volatilidade anual — mede o quanto o preço balança para cima e para baixo. Quanto maior, mais oscilação.</div>
-            <div><strong>Downside:</strong> Parecido com a volatilidade, mas penaliza <em>apenas</em> os meses em que o ativo rendeu abaixo do CDI (risco de queda).</div>
-            <div><strong>Max DD (Drawdown):</strong> Maior queda acumulada do pico até o fundo no período (ex.: -35% mostra o pior tombo sofrido).</div>
-            <div><strong>Recup. (m):</strong> Maior sequência de meses que o investimento levou abaixo do pico anterior até empatar de novo.</div>
-            <div><strong>VaR 95% (m):</strong> Perda mensal esperada nos 5% piores meses (um "mês muito ruim" típico).</div>
-            <div><strong>CVaR 95% (m):</strong> Média das perdas quando o mês é ainda pior que o VaR 95% (cenário de crise extrema).</div>
-            <div><strong>Risco Infl.:</strong> Porcentagem de meses em que o retorno líquido do ativo perdeu para o IPCA do mês.</div>
-            <div><strong>Sharpe:</strong> Retorno extra acima do CDI dividido pela volatilidade. Quanto maior, melhor a recompensa por risco total assumido.</div>
-            <div><strong>Sortino:</strong> Parecido com o Sharpe, mas divide apenas pelo risco de queda (Downside). Quanto maior, melhor.</div>
-            <div><strong>Liq. (d):</strong> Quantos dias úteis/corridos leva para transformar o ativo em dinheiro na conta (1d = liquidez diária; 180d = imóvel).</div>
-            <div><strong>Score Risco (0–100):</strong> Nota resumida de risco combinando Volatilidade (40%), Max DD (25%), CVaR (20%) e Iliquidez (15%). Quanto menor, mais seguro.</div>
-          </div>
-        </details>
         <div class="table-wrap">
           <table class="data-table" id="assets-table">
             <thead>
               <tr>
                 <th data-sort="nome" title="Nome do ativo e código de referência">Ativo</th>
                 <th data-sort="classe" title="Categoria do investimento">Classe</th>
-                <th data-sort="meses_historico" class="num" title="Número de meses com histórico real dentro da janela escolhida">Meses</th>
-                <th data-sort="retorno_nominal_aa" class="num" title="Retorno anual composto bruto (antes de IR e inflação)">Ret. Nom. a.a.</th>
-                <th data-sort="retorno_liquido_aa" class="num" title="Retorno anual composto descontando a alíquota efetiva de IR">Ret. Líq. a.a.</th>
-                <th data-sort="retorno_real_aa" class="num" title="Retorno líquido acima do IPCA (ganho real de poder de compra)">Ret. Real a.a.</th>
-                <th data-sort="volatilidade_aa" class="num" title="Desvio-padrão anualizado dos retornos (intensidade da oscilação)">Vol. a.a.</th>
-                <th data-sort="downside_deviation_aa" class="num" title="Oscilação anualizada apenas nos meses abaixo do CDI">Downside</th>
-                <th data-sort="max_drawdown" class="num" title="Maior queda histórica do topo ao fundo no período">Max DD</th>
-                <th data-sort="tempo_recuperacao_meses" class="num" title="Maior número consecutivo de meses abaixo do topo histórico">Recup. (m)</th>
-                <th data-sort="var_95_mensal" class="num" title="Retorno do 5º percentil mensal (pior mês em 95% dos cenários)">VaR 95% (m)</th>
-                <th data-sort="cvar_95_mensal" class="num" title="Média dos retornos nos 5% piores meses (risco de cauda)">CVaR 95% (m)</th>
-                <th data-sort="risco_inflacionario_pct" class="num" title="Proporção de meses em que o ativo rendeu menos que o IPCA">Risco Infl.</th>
-                <th data-sort="sharpe_ratio" class="num" title="Excesso de retorno sobre o CDI líquido dividido pela volatilidade">Sharpe</th>
-                <th data-sort="sortino_ratio" class="num" title="Excesso de retorno sobre o CDI líquido dividido pelo Downside">Sortino</th>
-                <th data-sort="liquidez_dias" class="num" title="Prazo estimado em dias para resgate ou venda">Liq. (d)</th>
-                <th data-sort="score_risco_0_100" class="num" title="Índice sintético de risco (0 = baixíssimo risco, 100 = altíssimo risco)">Score Risco</th>
+                <th data-sort="meses_historico" class="num" title="Meses com histórico real na janela escolhida">Meses</th>
+                <th data-sort="retorno_nominal_aa" class="num" title="Retorno anual bruto">Ret. Nom.</th>
+                <th data-sort="retorno_liquido_aa" class="num" title="Retorno anual líquido de IR">Ret. Líq.</th>
+                <th data-sort="retorno_real_aa" class="num" title="Retorno líquido acima do IPCA">Ret. Real</th>
+                <th data-sort="volatilidade_aa" class="num" title="Volatilidade anualizada">Vol. a.a.</th>
+                <th data-sort="max_drawdown" class="num" title="Maior queda histórica do pico ao fundo">Max DD</th>
+                <th data-sort="tempo_recuperacao_meses" class="num" title="Maior sequência de meses abaixo do topo">Recup.(m)</th>
+                <th data-sort="var_95_mensal" class="num" title="VaR 95% mensal">VaR 95%</th>
+                <th data-sort="cvar_95_mensal" class="num" title="CVaR 95% mensal (risco de cauda)">CVaR 95%</th>
+                <th data-sort="risco_inflacionario_pct" class="num" title="% de meses abaixo do IPCA">Risco Infl.</th>
+                <th data-sort="omega_ratio" class="num th-omega" title="Índice Omega (Ω) vs CDI líquido — captura toda a distribuição (quanto maior > 1, melhor)">Omega (Ω) ⭐</th>
+                <th data-sort="sharpe_ratio" class="num" title="Índice Sharpe vs CDI líquido">Sharpe</th>
+                <th data-sort="sortino_ratio" class="num" title="Índice Sortino (downside deviation)">Sortino</th>
+                <th data-sort="treynor_ratio" class="num" title="Índice Treynor (excesso de retorno / Beta vs IBOV)">Treynor</th>
+                <th data-sort="modigliani_m2" class="num" title="Modigliani (M²): retorno anual ajustado ao risco do IBOV">Modigliani M²</th>
+                <th data-sort="liquidez_dias" class="num" title="Prazo estimado de resgate em dias">Liq.(d)</th>
+                <th data-sort="score_risco_0_100" class="num" title="Score sintético de risco (0 a 100)">Score Risco</th>
               </tr>
             </thead>
             <tbody id="assets-tbody"></tbody>
           </table>
         </div>
+        <p class="compact-footnote" id="imab-method-note"></p>
       </div>
     </section>
 
@@ -196,33 +172,22 @@
       <div class="section-header">
         <div>
           <span class="section-tag">Área 2</span>
-          <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente (Histórico Completo — até 20 Anos)</h2>
+          <h2>Alocação Ótima de Portfólio &amp; Fronteira Eficiente</h2>
         </div>
-        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        <div class="header-actions-inline">
+          <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-pill">📖 Perfis &amp; Fronteira →</a>
+          <a href="educacional.html#credito-privado" target="_blank" rel="noopener" class="edu-link-pill">📖 Teto 20% RF Privada →</a>
+          <a href="educacional.html#rebalanceamento" target="_blank" rel="noopener" class="edu-link-pill">📖 Rebalanceamento →</a>
+          <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
       </div>
 
-      <div class="guide-box">
-        <strong>ℹ️ Como são construídas as 3 carteiras sugeridas (Volatilidade-Alvo na Fronteira Eficiente + Teto de 20% em Crédito Privado):</strong>
-        <ul class="guide-list">
-          <li><strong>Conservadora (Volatilidade-Alvo 2,5% a.a.):</strong> Prioriza <em>proteção e estabilidade</em>. Maximiza o retorno real mantendo a oscilação muito baixa (base em Tesouro Selic 2029, IPCA+ 2035, até 20% em Crédito Privado e pequena parcela diversificadora).</li>
-          <li><strong>Equilibrada (Volatilidade-Alvo 6,5% a.a.):</strong> Combina <em>proteção e crescimento real consistente</em>. Equilibra Renda Fixa soberana/IPCA (com Crédito Privado limitado a 20%) e exposição relevante em ETFs de ações globais/locais (S&amp;P 500 + Ibovespa).</li>
-          <li><strong>Arrojada (Volatilidade-Alvo 12,5% a.a.):</strong> Foca em <em>multiplicação de patrimônio em 10–20 anos</em>. Concentra a maior parte em ETFs de índices de ações (S&amp;P 500 em BRL + Ibovespa), aceitando oscilações mais fortes no curto prazo em troca de maior retorno composto.</li>
-        </ul>
-      </div>
-
-      <div class="guide-box guide-method" id="unconstrained-note">
-        <strong>📌 Transparência Metodológica — Por que NÃO usamos a saída irrestrita do Máximo Sharpe (e por que limitamos Crédito Privado em 20%)?</strong>
-        <p id="unconstrained-note-body" style="margin:6px 0 0">Carregando diagnóstico do otimizador irrestrito...</p>
-      </div>
-
-      <!-- Painel Interativo de Premissas do Imóvel (visível no regime Com Imóveis) -->
+      <!-- Painel Interativo de Premissas do Imóvel (visível apenas no regime Com Imóveis) -->
       <div class="card imovel-editor-card" id="imovel-editor-card">
         <div class="card-header">
           <div>
-            <h3>🏠 Personalize as Premissas do Seu Imóvel (Recálculo Instantâneo no Navegador)</h3>
-            <p class="card-desc">
-              Ajuste aluguel, valorização, vacância/custos, IR e volatilidade do imóvel direto aqui — a tabela da Área 1, os 3 portfólios sugeridos e a Fronteira Eficiente recalculam na hora (sem precisar editar CSV).
-            </p>
+            <h3>🏠 Premissas do Seu Imóvel (Editável em Tempo Real)</h3>
+            <p class="card-desc">Ajuste os parâmetros do imóvel no navegador para recalcular a Área 1, os 3 portfólios e a Fronteira Eficiente instantaneamente.</p>
           </div>
           <button type="button" class="btn-outline" id="btn-reset-imovel">Restaurar Padrão</button>
         </div>
@@ -253,14 +218,12 @@
 
       <div class="portfolio-cards-grid" id="portfolio-summary-cards"></div>
 
-      <!-- Nova Tabela Prática: Como Montar a Carteira -->
+      <!-- Tabela Prática: Como Montar a Carteira -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 id="recipe-title">Como Montar Esta Carteira na Prática — Equilibrada (Máx. Sharpe)</h3>
-            <p class="card-desc">
-              Veja exatamente quais ativos entram na carteira selecionada, o papel de cada um e quanto investir em reais. Clique em um dos 3 cards acima ou nos botões ao lado para alternar.
-            </p>
+            <h3 id="recipe-title">Como Montar Esta Carteira na Prática — Equilibrada (Vol-Alvo 6,5%)</h3>
+            <p class="card-desc">Distribuição exata dos blocos, valor em R$ e contribuição ao risco. <a href="educacional.html#rebalanceamento" target="_blank" rel="noopener" class="inline-edu-link">Como rebalancear sem pagar IR →</a></p>
           </div>
           <div class="recipe-controls">
             <div class="mini-tabs" id="area2-portfolio-tabs">
@@ -269,12 +232,12 @@
               <button type="button" class="mini-tab" data-port="arrojada">Arrojada</button>
             </div>
             <div class="inline-input-wrap">
-              <label for="recipe-amount">Valor total (R$):</label>
+              <label for="recipe-amount">Valor (R$):</label>
               <input type="number" id="recipe-amount" class="input-field input-xs" value="100000" min="1000" step="10000" />
             </div>
           </div>
         </div>
-        <div id="imovel-weight-note" class="guide-box guide-warn hidden"></div>
+        <div id="imovel-weight-note" class="compact-alert hidden"></div>
         <div class="table-wrap">
           <table class="data-table" id="recipe-table">
             <thead>
@@ -284,25 +247,24 @@
                 <th>Papel na Carteira</th>
                 <th class="num">Peso (%)</th>
                 <th class="num" id="recipe-brl-col">Valor (p/ R$ 100.000)</th>
-                <th class="num" title="Fração do risco total da carteira explicada por este ativo">Contrib. ao Risco (PCR)</th>
-                <th class="num" title="Retorno real líquido histórico completo do ativo">Ret. Real (Hist.)</th>
+                <th class="num" title="Contribuição Percentual ao Risco da carteira">Contrib. Risco (PCR)</th>
+                <th class="num" title="Retorno real líquido histórico completo">Ret. Real (Hist.)</th>
               </tr>
             </thead>
             <tbody id="recipe-tbody"></tbody>
           </table>
         </div>
+        <p class="compact-footnote" id="unconstrained-short-note"></p>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <h3>Fronteira Eficiente (Retorno Real Líquido × Volatilidade)</h3>
-              <p class="card-desc">A linha azul mostra as combinações matematicamente mais eficientes possíveis com os ativos disponíveis.</p>
+              <h3>Fronteira Eficiente (Prática c/ Teto 20% RF Privada vs. Teórica)</h3>
+              <p class="card-desc">As 3 estrelas ficam sobre a linha azul (Fronteira Prática); a linha tracejada mostra a fronteira teórica irrestrita.</p>
             </div>
-          </div>
-          <div class="guide-box guide-inline">
-            <strong>ℹ️ Como ler:</strong> Qualquer ponto <em>abaixo</em> da linha azul é ineficiente (existe outra combinação com mais retorno para o mesmo risco). As 3 estrelas destacam onde ficam as carteiras Conservadora, Equilibrada e Arrojada.
+            <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 Entender</a>
           </div>
           <div id="chart-frontier" class="chart-box chart-md"></div>
         </div>
@@ -310,24 +272,21 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3 id="weights-chart-title">Pesos × Contribuição ao Risco — Carteira Equilibrada</h3>
-              <p class="card-desc">Compara quanto dinheiro vai em cada ativo (barra azul) com quanto do risco total ele gera (barra amarela).</p>
+              <h3 id="weights-chart-title">Pesos × Contribuição ao Risco (PCR / MCR)</h3>
+              <p class="card-desc">Peso de capital alocado (azul) vs. fatia do risco total gerada pelo ativo (amarelo).</p>
             </div>
-          </div>
-          <div class="guide-box guide-inline">
-            <strong>ℹ️ Como ler (PCR e MCR):</strong> Um ativo volátil (como uma ação) pode ter apenas 5% do dinheiro investido, mas responder por 25% do balanço da carteira (PCR). O <strong>MCR</strong> (no hover) mostra quanto o risco total sobe ao adicionar mais daquele ativo.
+            <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 O que é PCR?</a>
           </div>
           <div id="chart-weights" class="chart-box chart-md"></div>
         </div>
       </div>
 
+      <!-- Construtor Interativo Monte Seu Portfólio -->
       <div class="card">
         <div class="card-header">
           <div>
             <h3>🛠️ Monte Seu Portfólio e Compare com os Sugeridos</h3>
-            <p class="card-desc">
-              Defina os percentuais desejados nos blocos abaixo para ver instantaneamente onde sua carteira fica na <strong>Fronteira Eficiente</strong> (losango roxo ◆) e comparar retorno real, risco, Sharpe e drawdown lado a lado com Conservadora, Equilibrada e Arrojada.
-            </p>
+            <p class="card-desc">Ajuste os pesos para ver seu portfólio ao vivo na Fronteira Eficiente (losango roxo ◆) e comparar Omega, Sharpe, Sortino, Treynor e M².</p>
           </div>
           <div class="builder-actions">
             <button type="button" class="btn-outline" data-copy-port="conservadora">Copiar Conservadora</button>
@@ -350,12 +309,14 @@
             <thead>
               <tr>
                 <th>Portfólio</th>
-                <th class="num">Ret. Real Líq. a.a.</th>
-                <th class="num">Volatilidade a.a.</th>
-                <th class="num">Índice Sharpe</th>
-                <th class="num">Max Drawdown (Hist.)</th>
-                <th class="num">VaR 95% (m)</th>
-                <th class="num">CVaR 95% (m)</th>
+                <th class="num">Ret. Real a.a.</th>
+                <th class="num">Vol. a.a.</th>
+                <th class="num th-omega">Omega (Ω) ⭐</th>
+                <th class="num">Sharpe</th>
+                <th class="num">Sortino</th>
+                <th class="num">Treynor</th>
+                <th class="num">Modigliani M²</th>
+                <th class="num">Max DD</th>
               </tr>
             </thead>
             <tbody id="custom-compare-tbody"></tbody>
@@ -366,53 +327,12 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — Histórico Completo até 20 anos)</h3>
-            <p class="card-desc">Mede se dois investimentos costumam subir e cair juntos ou em direções diferentes.</p>
+            <h3>Matriz de Correlação Histórica (Retornos Mensais Reais — até 20 anos)</h3>
+            <p class="card-desc">Correlações baixas ou negativas (azul) aumentam o ganho de diversificação.</p>
           </div>
-        </div>
-        <div class="guide-box guide-inline">
-          <strong>ℹ️ Como ler a tabela de correlação:</strong> Valores perto de <strong>+1,00 (vermelho)</strong> significam ativos que andam quase sempre juntos (pouca diversificação).
-          Valores perto de <strong>0,00 (branco)</strong> indicam movimentos independentes. Valores <strong>negativos (azul)</strong> são os melhores diversificadores: quando um cai, o outro costuma segurar ou subir.
+          <a href="educacional.html#fronteira-perfis" target="_blank" rel="noopener" class="edu-link-sm">📖 Como ler?</a>
         </div>
         <div id="chart-corr" class="chart-box chart-lg"></div>
-      </div>
-
-      <!-- Seção Educativa de Rebalanceamento e Ciclo de Juros -->
-      <div class="card rebalance-card">
-        <div class="card-header">
-          <div>
-            <h3>🔄 Rebalanceamento, Momento de Entrada &amp; Ciclo de Juros</h3>
-            <p class="card-desc">
-              Montar o portfólio é apenas o primeiro passo — entenda por que a manutenção disciplinada dos pesos importa mais do que tentar acertar o dia exato de queda da Selic.
-            </p>
-          </div>
-        </div>
-        <div class="rebalance-grid">
-          <div class="edu-card">
-            <h4>1. Alocação Estratégica vs. Tática</h4>
-            <div class="edu-work">Atravessando ciclos de alta e queda de juros</div>
-            <p>
-              Quando os juros estão altos, o carrego da Renda Fixa (Selic e IPCA+) é atrativo, mas esperar a Selic cair para migrar para Prefixado, IPCA+ longo ou Bolsa costuma falhar: o mercado precifica o corte <em>antes</em> de ele acontecer (risco de reinvestimento). Por isso, defina uma <strong>Alocação Estratégica</strong> que funcione em qualquer ciclo e, se quiser aproveitar o momento atual, use apenas uma <strong>banda tática moderada</strong> (±5% a ±10%) sem zerar sua proteção de longo prazo.
-            </p>
-          </div>
-          <div class="edu-card">
-            <h4>2. Por que Rebalancear é Obrigatório</h4>
-            <div class="edu-work">Controle de risco + "vender caro e comprar barato"</div>
-            <p>
-              Sem rebalanceamento, um ciclo forte de bolsa ou dólar transforma uma carteira 50/50 em 75/25 — elevando silenciosamente o seu risco exatamente no topo do mercado. Voltar periodicamente aos pesos-alvo força automaticamente a disciplina de <strong>realizar parte do lucro no que subiu muito</strong> e <strong>recomprar o que ficou barato</strong>, sem depender de emoção ou previsões.
-            </p>
-          </div>
-          <div class="edu-card">
-            <h4>3. Como Rebalancear Pagando Menos IR</h4>
-            <div class="edu-work">Aportes mensais, calendário e bandas</div>
-            <p>
-              Na fase de acumulação, a forma mais eficiente de rebalancear é direcionar os <strong>novos aportes mensais</strong> para os blocos que ficaram abaixo do percentual-alvo — assim você reequilibra a carteira com <strong>zero venda e zero Imposto de Renda</strong>. Em carteiras grandes ou no usufruto, revise por <strong>calendário</strong> (semestral/anual) ou por <strong>bandas</strong> (ex.: só movimenta quando um bloco desviar mais de ±5 p.p. da meta).
-            </p>
-          </div>
-        </div>
-        <p class="rebalance-disclaimer">
-          <em>Lembrete: todos os modelos, pesos e exemplos acima têm finalidade estritamente educacional e não configuram recomendação individual de investimento.</em>
-        </p>
       </div>
     </section>
 
@@ -421,14 +341,12 @@
       <div class="section-header">
         <div>
           <span class="section-tag">Área 3</span>
-          <h2>Projeção Futura (Monte Carlo) &amp; Risco de Retorno Negativo no Curto Prazo</h2>
+          <h2>Projeção Futura (Monte Carlo) &amp; Risco de Retorno Negativo</h2>
         </div>
-        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
-      </div>
-
-      <div class="guide-box">
-        <strong>ℹ️ O que é a Simulação de Monte Carlo?</strong> Em vez de assumir um retorno fixo em linha reta, o computador sorteia <strong>2.000 futuros possíveis</strong> para os próximos 20 anos respeitando a volatilidade e a correlação histórica entre todos os ativos (Decomposição de Cholesky).
-        Todos os valores já estão <strong>descontados da inflação</strong> (poder de compra de hoje).
+        <div class="header-actions-inline">
+          <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender Monte Carlo →</a>
+          <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
       </div>
 
       <div class="toolbar-card">
@@ -451,11 +369,9 @@
           <div class="card-header">
             <div>
               <h3>Cone de Monte Carlo (Valores Reais — P10 a P90)</h3>
-              <p class="card-desc">Faixa de cenários desde o pessimista (P10) até o otimista (P90), com a linha vermelha marcando seu capital inicial.</p>
+              <p class="card-desc">2.000 cenários futuros correlacionados (Cholesky) em poder de compra constante.</p>
             </div>
-          </div>
-          <div class="guide-box guide-inline">
-            <strong>ℹ️ Como ler os percentis:</strong> <strong>Mediana (P50)</strong> é o cenário central (metade dos futuros fica acima, metade abaixo). <strong>P10</strong> é um cenário ruim (apenas 10% ficam piores) e <strong>P90</strong> é um cenário muito favorável.
+            <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-sm">📖 Percentis</a>
           </div>
           <div id="chart-mc-cone" class="chart-box chart-md"></div>
         </div>
@@ -464,11 +380,9 @@
           <div class="card-header">
             <div>
               <h3>Probabilidade de Retorno Real Negativo por Ano</h3>
-              <p class="card-desc">Chance de terminar o ano com menos poder de compra do que começou.</p>
+              <p class="card-desc">Chance de terminar cada ano abaixo da inflação (risco de curto prazo vs. longo prazo).</p>
             </div>
-          </div>
-          <div class="guide-box guide-inline">
-            <strong>ℹ️ Lição-chave de prazo:</strong> Carteiras arrojadas podem apresentar chance relevante de perda real nos primeiros 1 a 3 anos, mas essa probabilidade cai drasticamente conforme o horizonte avança para 10–20 anos.
+            <a href="educacional.html#monte-carlo" target="_blank" rel="noopener" class="edu-link-sm">📖 Entender</a>
           </div>
           <div id="chart-mc-neg" class="chart-box chart-md"></div>
         </div>
@@ -478,11 +392,8 @@
         <div class="card-header">
           <div>
             <h3>Tabela de Convergência Real por Horizonte</h3>
-            <p class="card-desc">Compara diretamente o risco de perda real entre Conservadora, Equilibrada e Arrojada ao longo dos anos.</p>
+            <p class="card-desc">Probabilidade de perda real e faixas de patrimônio projetado por horizonte.</p>
           </div>
-        </div>
-        <div class="guide-box guide-inline">
-          <strong>ℹ️ Como ler esta tabela:</strong> As 3 primeiras colunas numéricas mostram a <em>chance de ficar abaixo da inflação</em> em cada ano (quanto menor o %, mais seguro). As 3 últimas colunas mostram o valor estimado em reais de hoje (Mediana, P10 pessimista e P90 otimista) para a carteira selecionada acima.
         </div>
         <div class="table-wrap">
           <table class="data-table" id="mc-prob-table">
@@ -508,24 +419,18 @@
       <div class="section-header">
         <div>
           <span class="section-tag">Área 4</span>
-          <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida (Usufruto)</h2>
+          <h2>Simulador FIRE &amp; Curva de Gastos por Ciclo de Vida</h2>
         </div>
-        <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
-      </div>
-
-      <div class="guide-box">
-        <strong>ℹ️ Como funciona o Simulador FIRE (Independência Financeira):</strong>
-        Preencha sua idade, patrimônio, aportes e gasto mensal para testar se o dinheiro dura até a expectativa de vida escolhida.
-        <strong>Risco de Ruína</strong> mostra em quantos % das simulações o saldo acaba antes do fim (o ideal é ≤ 5%).
-        <strong>SWR (Taxa Segura de Retirada)</strong> é o % máximo que você pode sacar por ano no início do FIRE com segurança.
-        <strong>Renda Perpétua</strong> é quanto você pode gastar por mês vivendo só dos juros reais sem diminuir o patrimônio; já o <strong>Consumo do Principal</strong> permite gastar mais por mês consumindo o patrimônio de forma planejada até a expectativa de vida.
+        <div class="header-actions-inline">
+          <a href="educacional.html#fire-ciclo-vida" target="_blank" rel="noopener" class="edu-link-pill">📖 Entender FIRE, SWR &amp; Ciclo de Vida →</a>
+          <span class="regime-badge" data-regime-badge>Regime: Com Imóveis</span>
+        </div>
       </div>
 
       <div class="fire-layout">
-        <!-- Painel de Inputs -->
         <aside class="card fire-controls-card">
-          <h3>Parâmetros Pessoais (100% no Navegador)</h3>
-          <p class="card-desc">Recálculo instantâneo client-side. Nenhum dado pessoal é enviado a servidores.</p>
+          <h3>Parâmetros Pessoais (100% Client-Side)</h3>
+          <p class="card-desc">Seus dados nunca saem do navegador.</p>
 
           <div class="form-group">
             <label for="fire-portfolio">Carteira Base do Portfólio</label>
@@ -596,7 +501,6 @@
           <div class="info-note" id="fire-empty-nest-note"></div>
         </aside>
 
-        <!-- Resultados FIRE -->
         <div class="fire-results-col">
           <div class="kpi-grid kpi-grid-4" id="fire-kpi-cards"></div>
 
@@ -604,47 +508,11 @@
             <div class="card-header">
               <div>
                 <h3>Evolução do Patrimônio Real (P10, P50, P90) &amp; Curva de Gasto Mensal por Idade</h3>
-                <p class="card-desc">Painel superior: evolução projetada do patrimônio real. Painel inferior sincronizado: gasto mensal real por idade.</p>
+                <p class="card-desc">Eixo superior: patrimônio real. Eixo inferior: curva de gasto mensal real comparada ao gasto fixo.</p>
               </div>
-            </div>
-            <div class="guide-box guide-inline">
-              <strong>ℹ️ Como ler este gráfico:</strong> A linha verde vertical marca o início da aposentadoria (FIRE). Se a linha pontilhada vermelha (<strong>P10 — cenário de estresse</strong>) encostar em R$ 0 antes da expectativa de vida, vale aumentar aportes, adiar o FIRE ou ajustar o padrão de gasto.
+              <a href="educacional.html#fire-ciclo-vida" target="_blank" rel="noopener" class="edu-link-sm">📖 Embasamento Empírico (Modigliani, Blanchett, POF)</a>
             </div>
             <div id="chart-fire-sync" class="chart-box chart-xl"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Seção Educativa -->
-      <div class="card edu-section">
-        <div class="card-header">
-          <div>
-            <h3>Embasamento Empírico da Curva de Gastos por Ciclo de Vida</h3>
-            <p class="card-desc">Por que o modelo tradicional de gasto fixo constante tende a superestimar a necessidade de capital no longo prazo.</p>
-          </div>
-        </div>
-        <div class="edu-grid" id="fire-edu-cards"></div>
-
-        <div class="rules-strip">
-          <div class="rule-box">
-            <h4>Fatores por Etapa Etária</h4>
-            <ul>
-              <li><strong>&lt; 35 anos (Construção):</strong> 0,75×</li>
-              <li><strong>35–54 anos (Maturidade Produtiva):</strong> 1,00×</li>
-              <li><strong>55–69 anos (Aposentadoria Ativa / Go-Go):</strong> 0,80×</li>
-              <li><strong>70–79 anos (Aposentadoria Tranquila / Slow-Go):</strong> 0,70×</li>
-              <li><strong>≥ 80 anos (Longevidade &amp; Saúde / No-Go):</strong> 0,85×</li>
-            </ul>
-          </div>
-          <div class="rule-box">
-            <h4>Adicional por Filhos &amp; Gatilho de Ninho Vazio</h4>
-            <ul>
-              <li><strong>0 filhos:</strong> +0%</li>
-              <li><strong>1 filho (caçula &lt; 23 anos):</strong> +25%</li>
-              <li><strong>2 filhos (caçula &lt; 23 anos):</strong> +45%</li>
-              <li><strong>3+ filhos (caçula &lt; 23 anos):</strong> +60%</li>
-              <li><strong>Caçula ≥ 23 anos (Independência):</strong> 0% automaticamente</li>
-            </ul>
           </div>
         </div>
       </div>
@@ -654,7 +522,7 @@
   <footer class="footer">
     <div class="container footer-inner">
       <span>Dashboard Público de Alocação de Capital, Risco &amp; FIRE • Fontes: BCB SGS, Tesouro Transparente, Yahoo Finance e Ativos Manuais.</span>
-      <span>Conteúdo educativo e estatístico — não constitui recomendação individual de investimento.</span>
+      <span>Conteúdo exclusivamente educacional — não constitui recomendação de investimento. <a href="educacional.html" target="_blank" rel="noopener" style="color:var(--primary);font-weight:700">Abrir Guia Educacional →</a></span>
     </div>
   </footer>
 </body>

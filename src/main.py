@@ -68,6 +68,7 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         retornos_individuais=retornos_individuais,
         macro_mensal=macro_mensal,
         ativos_meta=ativos_meta,
+        include_extra_metrics=True,
     )
 
     logger.info("5/6 Otimizando portfólios (Com Imóveis vs. Sem Imóveis) e rodando Monte Carlo...")

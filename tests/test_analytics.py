@@ -19,11 +19,15 @@ from src.analytics.returns import (
 from src.analytics.risk import (
     RESUMO_METRICAS_COLUMNS,
     compute_all_assets_metrics,
+    compute_beta,
     compute_downside_deviation_aa,
     compute_drawdown_stats,
     compute_inflation_risk_pct,
+    compute_modigliani_m2,
+    compute_omega_ratio,
     compute_sharpe_ratio,
     compute_sortino_ratio,
+    compute_treynor_ratio,
     compute_var_cvar_95,
     compute_volatility_aa,
 )
@@ -147,6 +151,18 @@ def test_risk_formulas_and_edge_cases():
 
     # Volatilidade anualizada
     assert abs(compute_volatility_aa(r_test) - np.std(r_test, ddof=1) * np.sqrt(12.0)) < 1e-12
+
+    # Omega, Beta, Treynor e Modigliani M²
+    # r = [0.03, 0.02, 0.00], thr = 0.01 -> gains = 0.02 + 0.01 = 0.03, losses = 0.01 -> Omega = 3.0
+    assert compute_omega_ratio(np.array([0.03, 0.02, 0.00]), np.array([0.01, 0.01, 0.01])) == pytest.approx(3.0)
+    # Sem perdas abaixo do threshold -> capped em max_cap (nunca Inf)
+    assert compute_omega_ratio(np.array([0.02, 0.03]), np.array([0.01, 0.01]), max_cap=10.0) == 10.0
+    # Beta consigo mesmo = 1.0
+    bench = np.array([0.02, -0.03, 0.04, -0.01, 0.05])
+    assert compute_beta(bench, bench) == pytest.approx(1.0)
+    assert compute_treynor_ratio(0.15, 0.10, 1.0) == pytest.approx(0.05)
+    assert compute_treynor_ratio(0.15, 0.10, 0.01) == 0.0  # |beta| < 0.05 -> 0.0
+    assert compute_modigliani_m2(0.5, 0.08, 0.20) == pytest.approx(0.18)
 
 
 def test_all_assets_metrics_schema_and_score():

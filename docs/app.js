@@ -166,6 +166,41 @@
     return Math.sqrt(sq / (n - 1));
   }
 
+  function computeOmegaArr(rArr, thrArr, maxCap = 10.0) {
+    if (!rArr.length) return 0;
+    let gains = 0;
+    let losses = 0;
+    for (let i = 0; i < rArr.length; i++) {
+      const diff = rArr[i] - thrArr[i];
+      if (diff > 0) gains += diff;
+      else losses += -diff;
+    }
+    if (losses <= 1e-12) return gains > 1e-12 ? maxCap : 1.0;
+    return Math.min(gains / losses, maxCap);
+  }
+
+  function computeBetaArr(rArr, bArr) {
+    const n = rArr.length;
+    if (n < 2 || n !== bArr.length) return 0;
+    let mr = 0;
+    let mb = 0;
+    for (let i = 0; i < n; i++) {
+      mr += rArr[i];
+      mb += bArr[i];
+    }
+    mr /= n;
+    mb /= n;
+    let cov = 0;
+    let varB = 0;
+    for (let i = 0; i < n; i++) {
+      const db = bArr[i] - mb;
+      cov += (rArr[i] - mr) * db;
+      varB += db * db;
+    }
+    if (varB <= 1e-12) return 0;
+    return cov / varB;
+  }
+
   function computeWindowAssetsMetrics(monthsWindow) {
     const sm = STATE.data.series_mensais;
     const baseAssets = STATE.data.ativos;
@@ -183,6 +218,7 @@
     const startIdx = totalLen - win;
     const cdiSliceAll = sm.cdi.slice(startIdx);
     const ipcaSliceAll = sm.ipca.slice(startIdx);
+    const bovaRawAll = sm.ativos["BOVA11"] ? sm.ativos["BOVA11"].slice(startIdx) : null;
 
     const rows = filteredBase.map((base) => {
       const rawSeries = sm.ativos[base.id_ativo];
@@ -191,12 +227,18 @@
       const rNom = [];
       const cdiM = [];
       const ipcaM = [];
+      const bovaAligned = [];
+      const rForBeta = [];
       for (let i = 0; i < win; i++) {
         const val = rawSeries[startIdx + i];
         if (val !== null && val !== undefined && Number.isFinite(val)) {
           rNom.push(val);
           cdiM.push(cdiSliceAll[i]);
           ipcaM.push(ipcaSliceAll[i]);
+          if (bovaRawAll && bovaRawAll[i] !== null && bovaRawAll[i] !== undefined && Number.isFinite(bovaRawAll[i])) {
+            rForBeta.push(val);
+            bovaAligned.push(bovaRawAll[i]);
+          }
         }
       }
       if (rNom.length < 2) return base;
@@ -264,6 +306,11 @@
 
       const sharpe = volAa > 1e-12 ? (retLiqAa - cdiLiqAa) / volAa : 0.0;
       const sortino = downsideAa > 1e-12 ? (retLiqAa - cdiLiqAa) / downsideAa : 0.0;
+      const omega = computeOmegaArr(rLiq, cdiLiqM);
+      const beta = computeBetaArr(rForBeta, bovaAligned);
+      const benchVolAa = bovaAligned.length >= 2 ? stdSample(bovaAligned) * Math.sqrt(12.0) : 0.0;
+      const treynor = Math.abs(beta) >= 0.05 ? (retLiqAa - cdiLiqAa) / beta : 0.0;
+      const modiglianiM2 = cdiLiqAa + sharpe * benchVolAa;
 
       return {
         ...base,
@@ -278,8 +325,12 @@
         var_95_mensal: var95,
         cvar_95_mensal: cvar95,
         risco_inflacionario_pct: riscoInfl,
+        omega_ratio: omega,
         sharpe_ratio: sharpe,
         sortino_ratio: sortino,
+        beta_ibov: beta,
+        treynor_ratio: treynor,
+        modigliani_m2: modiglianiM2,
       };
     });
 
@@ -697,14 +748,13 @@
     const allAssets = computeWindowAssetsMetrics(win);
     const scatterAssets = allAssets;
 
-    // Nota metodológica explícita do IMAB11 (backfill pré-IPO com NTN-Bs reais)
+    // Nota metodológica compacta do IMAB11 (com link para o Guia Educacional)
     const imabAsset = STATE.data.ativos.find((a) => a.id_ativo === "IMAB11");
     const imabNoteEl = document.getElementById("imab-method-note");
-    if (imabAsset && imabAsset.nota_metodologica) {
-      imabNoteEl.innerHTML = `<strong>ℹ️ Nota sobre o IMAB11 (Histórico Completo):</strong> ${imabAsset.nota_metodologica}`;
-      imabNoteEl.classList.remove("hidden");
-    } else {
-      imabNoteEl.classList.add("hidden");
+    if (imabAsset && imabAsset.nota_metodologica && imabNoteEl) {
+      imabNoteEl.innerHTML =
+        `* <strong>IMAB11:</strong> histórico pré-IPO (2006–2019) completado com proxy IMA-B de NTN-Bs reais do Tesouro Transparente. ` +
+        `<a href="educacional.html#metricas" target="_blank" rel="noopener" class="inline-edu-link">Saiba mais →</a>`;
     }
 
     // Scatter Risco x Retorno Real Líquido agrupado por classe
@@ -811,7 +861,7 @@
 
     const tbody = document.getElementById("assets-tbody");
     if (!assets.length) {
-      tbody.innerHTML = `<tr><td colspan="17" style="text-align:center;padding:18px;color:#64748b">Nenhum ativo encontrado para "${STATE.searchQuery}".</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="19" style="text-align:center;padding:18px;color:#64748b">Nenhum ativo encontrado para "${STATE.searchQuery}".</td></tr>`;
       return;
     }
     tbody.innerHTML = assets
@@ -819,10 +869,12 @@
         const riskCls =
           a.score_risco_0_100 < 30 ? "risk-low" : a.score_risco_0_100 < 60 ? "risk-med" : "risk-high";
         const realCls = a.retorno_real_aa >= 0 ? "val-pos" : "val-neg";
+        const om = Number(a.omega_ratio ?? 1.0);
+        const omCls = om >= 1.25 ? "omega-good" : om >= 1.0 ? "omega-mid" : "omega-low";
         const extraSub = a.taxa_hoje
           ? `${a.id_ativo} • <span style="color:#059669;font-weight:600">Hoje: ${a.taxa_hoje}</span>`
           : a.id_ativo === "IMAB11" && a.nota_metodologica
-            ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO (2006–2019)</span>`
+            ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO*</span>`
             : a.id_ativo;
         return `
           <tr>
@@ -833,14 +885,16 @@
             <td class="num">${fmtPct(a.retorno_liquido_aa)}</td>
             <td class="num ${realCls}">${fmtPct(a.retorno_real_aa)}</td>
             <td class="num">${fmtPct(a.volatilidade_aa)}</td>
-            <td class="num">${fmtPct(a.downside_deviation_aa)}</td>
             <td class="num val-neg">${fmtPct(a.max_drawdown)}</td>
             <td class="num">${a.tempo_recuperacao_meses}</td>
             <td class="num">${fmtPct(a.var_95_mensal)}</td>
             <td class="num">${fmtPct(a.cvar_95_mensal)}</td>
             <td class="num">${fmtPct(a.risco_inflacionario_pct, 1)}</td>
+            <td class="num"><span class="omega-pill ${omCls}">${fmtNum(om, 2)}</span></td>
             <td class="num">${fmtNum(a.sharpe_ratio)}</td>
             <td class="num">${fmtNum(a.sortino_ratio)}</td>
+            <td class="num">${fmtNum(a.treynor_ratio ?? 0)}</td>
+            <td class="num">${fmtPct(a.modigliani_m2 ?? 0)}</td>
             <td class="num">${a.liquidez_dias}</td>
             <td class="num"><span class="risk-pill ${riskCls}">${fmtNum(a.score_risco_0_100, 1)}</span></td>
           </tr>`;
@@ -930,12 +984,15 @@
     let maxDd = 0;
     let var95 = 0;
     let cvar95 = 0;
+    let omega = 1.0;
+    let sortino = 0.0;
+    let treynor = 0.0;
+    let modiglianiM2 = reg.rf_real_aa;
     if (sm && sm.datas && sm.datas.length) {
       const activeIdx = [];
       for (let i = 0; i < elig.length; i++) {
         if (w[i] > 1e-6) activeIdx.push(i);
       }
-      // Pré-calcula retornos mensais reais líquidos dos ativos com peso > 0
       const realSeriesByPos = {};
       activeIdx.forEach((pos) => {
         const aid = elig[pos];
@@ -958,7 +1015,28 @@
         realSeriesByPos[pos] = fullArr;
       });
 
+      const cdiNetAll = netMonthlySeries(sm.cdi, 0.15);
+      const cdiRealAll = cdiNetAll.map((c, t) => (1.0 + c) / (1.0 + sm.ipca[t]) - 1.0);
+      const bovaRaw = sm.ativos["BOVA11"] || [];
+      const bovaRealAll = new Array(sm.datas.length).fill(null);
+      const bVals = [];
+      const bIdx = [];
+      for (let t = 0; t < sm.datas.length; t++) {
+        if (bovaRaw[t] !== null && bovaRaw[t] !== undefined && Number.isFinite(bovaRaw[t])) {
+          bVals.push(bovaRaw[t]);
+          bIdx.push(t);
+        }
+      }
+      const bNet = netMonthlySeries(bVals, 0.15);
+      for (let k = 0; k < bIdx.length; k++) {
+        const t = bIdx[k];
+        bovaRealAll[t] = (1.0 + bNet[k]) / (1.0 + sm.ipca[t]) - 1.0;
+      }
+
       const portHist = [];
+      const cdiHist = [];
+      const bovaHist = [];
+      const portForBeta = [];
       for (let t = 0; t < sm.datas.length; t++) {
         let ok = true;
         let rPort = 0;
@@ -971,18 +1049,36 @@
           }
           rPort += w[pos] * val;
         }
-        if (ok) portHist.push(rPort);
+        if (ok) {
+          portHist.push(rPort);
+          cdiHist.push(cdiRealAll[t]);
+          if (bovaRealAll[t] !== null) {
+            portForBeta.push(rPort);
+            bovaHist.push(bovaRealAll[t]);
+          }
+        }
       }
 
       if (portHist.length >= 2) {
         let wealth = 1.0;
         let peak = 1.0;
+        let ddSq = 0;
         for (let i = 0; i < portHist.length; i++) {
           wealth *= 1.0 + portHist[i];
           if (wealth > peak) peak = wealth;
           const dd = wealth / peak - 1.0;
           if (dd < maxDd) maxDd = dd;
+          const diffC = Math.min(portHist[i] - cdiHist[i], 0);
+          ddSq += diffC * diffC;
         }
+        const downsideAa = Math.sqrt(ddSq / portHist.length) * Math.sqrt(12.0);
+        sortino = downsideAa > 1e-12 ? (retRealAa - reg.rf_real_aa) / downsideAa : 0.0;
+        omega = computeOmegaArr(portHist, cdiHist);
+        const beta = computeBetaArr(portForBeta, bovaHist);
+        const benchVolAa = bovaHist.length >= 2 ? stdSample(bovaHist) * Math.sqrt(12.0) : 0.0;
+        treynor = Math.abs(beta) >= 0.05 ? (retRealAa - reg.rf_real_aa) / beta : 0.0;
+        modiglianiM2 = reg.rf_real_aa + sharpe * benchVolAa;
+
         const sorted = portHist.slice().sort((a, b) => a - b);
         var95 = percentileSorted(sorted, 5);
         let tSum = 0;
@@ -1025,7 +1121,11 @@
       rawSum,
       retorno_real_aa: retRealAa,
       volatilidade_aa: volAa,
+      omega_ratio: omega,
       sharpe_ratio: sharpe,
+      sortino_ratio: sortino,
+      treynor_ratio: treynor,
+      modigliani_m2: modiglianiM2,
       max_drawdown: maxDd,
       var_95_mensal: var95,
       cvar_95_mensal: cvar95,
@@ -1096,7 +1196,8 @@
     const assetsById = {};
     STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
 
-    const frontier = reg.fronteira_eficiente;
+    const frontier = reg.fronteira_eficiente || [];
+    const frontierTeorica = reg.fronteira_teorica || [];
     const activeAssets10y = reg.ativos_elegiveis.map((id) => assetsById[id]).filter(Boolean);
 
     const traces = [
@@ -1115,13 +1216,25 @@
       {
         type: "scatter",
         mode: "lines",
-        name: "Fronteira Eficiente",
+        name: "Fronteira Prática (Teto 20% RF Priv.)",
         x: frontier.map((p) => p.volatilidade_aa * 100),
         y: frontier.map((p) => p.retorno_real_aa * 100),
         line: { color: "#1d4ed8", width: 3 },
-        hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira</extra>",
+        hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Fronteira Prática</extra>",
       },
     ];
+
+    if (frontierTeorica.length >= 2) {
+      traces.push({
+        type: "scatter",
+        mode: "lines",
+        name: "Fronteira Teórica (Irrestrita)",
+        x: frontierTeorica.map((p) => p.volatilidade_aa * 100),
+        y: frontierTeorica.map((p) => p.retorno_real_aa * 100),
+        line: { color: "#94a3b8", width: 1.5, dash: "dash" },
+        hovertemplate: "Vol: %{x:.2f}%<br>Ret. Real: %{y:.2f}%<extra>Teórica Irrestrita</extra>",
+      });
+    }
 
     const portColors = { conservadora: "#059669", equilibrada: "#2563eb", arrojada: "#dc2626" };
     ["conservadora", "equilibrada", "arrojada"].forEach((k) => {
@@ -1228,10 +1341,12 @@
           <td>${r.label}</td>
           <td class="num ${r.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(r.retorno_real_aa)}</td>
           <td class="num">${fmtPct(r.volatilidade_aa)}</td>
+          <td class="num"><span class="omega-pill ${(r.omega_ratio ?? 1) >= 1.25 ? "omega-good" : "omega-mid"}">${fmtNum(r.omega_ratio ?? 1, 2)}</span></td>
           <td class="num">${fmtNum(r.sharpe_ratio)}</td>
+          <td class="num">${fmtNum(r.sortino_ratio ?? 0)}</td>
+          <td class="num">${fmtNum(r.treynor_ratio ?? 0)}</td>
+          <td class="num">${fmtPct(r.modigliani_m2 ?? 0)}</td>
           <td class="num val-neg">${fmtPct(r.max_drawdown)}</td>
-          <td class="num">${fmtPct(r.var_95_mensal)}</td>
-          <td class="num">${fmtPct(r.cvar_95_mensal)}</td>
         </tr>`
       )
       .join("");
@@ -1256,25 +1371,22 @@
       assetsById[a.id_ativo] = a;
     });
 
-    // Atualiza nota transparente sobre o Ótimo Irrestrito (Máximo Sharpe) e teto de Crédito Privado
+    // Nota curta sobre o ótimo irrestrito (com link para explicação completa em educacional.html)
     const unc = reg.otimo_irrestrito_sharpe;
-    const uncEl = document.getElementById("unconstrained-note-body");
-    if (unc && uncEl) {
+    const uncShort = document.getElementById("unconstrained-short-note");
+    if (unc && uncShort) {
       const topPieces = Object.entries(unc.pesos || {})
-        .filter(([, w]) => w >= 0.01)
+        .filter(([, w]) => w >= 0.05)
         .sort((a, b) => b[1] - a[1])
-        .map(([aid, w]) => `<strong>${aid} (${fmtPct(w, 1)})</strong>`)
-        .join(", ");
-      const capPriv = Math.round((reg.teto_credito_privado || 0.2) * 100);
-      uncEl.innerHTML =
-        `Se rodarmos o otimizador puramente matemático de <em>Máximo Sharpe sem restrições</em>, a resposta teórica concentra quase todo o portfólio em pós-fixado e crédito privado: ${topPieces} ` +
-        `(retorno real de ${fmtPct(unc.retorno_real_aa)} a.a. com volatilidade aparente de apenas ${fmtPct(unc.volatilidade_aa)} a.a.). ` +
-        `<strong>Por que NÃO utilizamos essa saída na prática?</strong> (1) Títulos privados bancários (CDB/LCI) não mostram marcação a mercado diária na tela, dando a <em>falsa sensação</em> de risco quase zero quando na verdade possuem risco de crédito/emissor, limite de cobertura do FGC, iliquidez e risco de reinvestimento; ` +
-        `(2) Juro real brasileiro excepcional no passado distorce o Sharpe e expulsa renda variável, comprometendo o crescimento composto em horizontes de 15–20 anos e deixando o patrimônio 100% exposto ao risco Brasil/real. ` +
-        `Por isso, limitamos <strong>Crédito Privado em no máximo ${capPriv}%</strong>, utilizamos apenas <strong>ETFs de índices e Tesouro Direto</strong> (sem escolha arbitrária de ações individuais) e construímos os 3 perfis por <strong>Volatilidade-Alvo</strong> na Fronteira Eficiente.`;
+        .map(([aid, w]) => `${aid} (${fmtPct(w, 1)})`)
+        .join(" + ");
+      uncShort.innerHTML =
+        `Nota: o otimizador teórico sem travas concentraria quase tudo em ${topPieces} (vol. ${fmtPct(unc.volatilidade_aa)}); ` +
+        `por prudência limitamos Crédito Privado em 20% e usamos Volatilidade-Alvo. ` +
+        `<a href="educacional.html#credito-privado" target="_blank" rel="noopener" class="inline-edu-link">Por quê? →</a>`;
     }
 
-    // Cards das 3 carteiras com descrição didática
+    // Cards das 3 carteiras destacando Índice Omega (Ω) + Sharpe, Sortino e Modigliani M²
     const container = document.getElementById("portfolio-summary-cards");
     container.innerHTML = ["conservadora", "equilibrada", "arrojada"]
       .map((key) => {
@@ -1284,16 +1396,16 @@
           <div class="port-card ${selectedCls}" data-select-port="${key}">
             <div class="port-card-title">
               <h4>${PORT_LABELS[key]}</h4>
-              <span class="class-pill">Sharpe ${fmtNum(c.sharpe_ratio)}</span>
+              <span class="omega-pill omega-good">Omega (Ω) ${fmtNum(c.omega_ratio ?? 1, 2)}</span>
             </div>
             <p class="port-card-desc">${PORT_DESCRIPTIONS[key]}</p>
             <div class="port-metrics-row">
               <div class="port-metric-item"><span>Ret. Real a.a.</span><strong class="${c.retorno_real_aa >= 0 ? "val-pos" : "val-neg"}">${fmtPct(c.retorno_real_aa)}</strong></div>
               <div class="port-metric-item"><span>Volatilidade</span><strong>${fmtPct(c.volatilidade_aa)}</strong></div>
+              <div class="port-metric-item"><span>Sharpe</span><strong>${fmtNum(c.sharpe_ratio)}</strong></div>
               <div class="port-metric-item"><span>Sortino</span><strong>${fmtNum(c.sortino_ratio)}</strong></div>
+              <div class="port-metric-item"><span>Modigliani M²</span><strong>${fmtPct(c.modigliani_m2 ?? 0)}</strong></div>
               <div class="port-metric-item"><span>Max DD</span><strong class="val-neg">${fmtPct(c.max_drawdown)}</strong></div>
-              <div class="port-metric-item"><span>VaR 95% (m)</span><strong>${fmtPct(c.var_95_mensal)}</strong></div>
-              <div class="port-metric-item"><span>CVaR 95% (m)</span><strong>${fmtPct(c.cvar_95_mensal)}</strong></div>
             </div>
           </div>`;
       })
@@ -1720,8 +1832,10 @@
   }
 
   function renderFireEducationalSection() {
+    const el = document.getElementById("fire-edu-cards");
+    if (!el) return;
     const edu = STATE.data.fire_config.embasamento_empirico || [];
-    document.getElementById("fire-edu-cards").innerHTML = edu
+    el.innerHTML = edu
       .map(
         (item) => `
         <div class="edu-card">

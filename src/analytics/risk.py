@@ -127,14 +127,75 @@ def compute_sortino_ratio(
     return float((retorno_liquido_aa - cdi_liquido_aa) / downside_deviation_aa)
 
 
+def compute_omega_ratio(
+    r_mensal: pd.Series | np.ndarray,
+    threshold_mensal: pd.Series | np.ndarray | float,
+    max_cap: float = 10.0,
+) -> float:
+    """Índice Omega (Keating & Shadwick): soma(max(r - L, 0)) / soma(max(L - r, 0)).
+
+    Usa toda a distribuição de retornos (incluindo assimetria e caudas pesadas).
+    Retorna valor finito limitado a [0.0, max_cap] para sanidade numérica.
+    """
+    r = np.asarray(r_mensal, dtype=float)
+    thr = np.asarray(threshold_mensal, dtype=float)
+    if r.size == 0:
+        return 0.0
+    diff = r - thr
+    gains = float(np.sum(np.maximum(diff, 0.0)))
+    losses = float(np.sum(np.maximum(-diff, 0.0)))
+    if losses <= 1e-12:
+        return float(max_cap) if gains > 1e-12 else 1.0
+    return float(min(gains / losses, max_cap))
+
+
+def compute_beta(
+    r_mensal: pd.Series | np.ndarray,
+    benchmark_mensal: pd.Series | np.ndarray,
+) -> float:
+    """Beta de mercado em relação ao benchmark (ex.: BOVA11)."""
+    r = np.asarray(r_mensal, dtype=float)
+    b = np.asarray(benchmark_mensal, dtype=float)
+    if r.size < 2 or r.size != b.size:
+        return 0.0
+    var_b = float(np.var(b, ddof=1))
+    if var_b <= 1e-12:
+        return 0.0
+    cov_rb = float(np.cov(r, b, ddof=1)[0, 1])
+    return float(cov_rb / var_b)
+
+
+def compute_treynor_ratio(
+    retorno_liquido_aa: float,
+    cdi_liquido_aa: float,
+    beta: float,
+) -> float:
+    """Índice de Treynor: (retorno_liquido_aa - cdi_liquido_aa) / beta (0.0 se |beta| < 0.05)."""
+    if abs(beta) < 0.05:
+        return 0.0
+    return float((retorno_liquido_aa - cdi_liquido_aa) / beta)
+
+
+def compute_modigliani_m2(
+    sharpe_ratio: float,
+    cdi_liquido_aa: float,
+    benchmark_vol_aa: float,
+) -> float:
+    """Medida de Modigliani (M²): rf + Sharpe * vol_benchmark (retorno ajustado ao risco do mercado)."""
+    if benchmark_vol_aa <= 1e-12:
+        return float(cdi_liquido_aa)
+    return float(cdi_liquido_aa + sharpe_ratio * benchmark_vol_aa)
+
+
 def compute_asset_metrics(
     id_ativo: str,
     r_mensal_nominal: pd.Series,
     macro_mensal: pd.DataFrame,
     meta: dict[str, Any],
     ir_cdi_ref: float = 0.15,
+    benchmark_mensal: pd.Series | None = None,
 ) -> dict[str, Any]:
-    """Calcula todas as métricas de retorno e risco para um único ativo."""
+    """Calcula todas as métricas de retorno, risco e eficiência (Omega, Sharpe, Sortino, Treynor, M²)."""
     common = r_mensal_nominal.index.intersection(macro_mensal.index)
     if len(common) < 2:
         raise ValueError(f"Ativo '{id_ativo}' tem menos de 2 meses alinhados com macro.")
@@ -164,6 +225,18 @@ def compute_asset_metrics(
     risco_infl = compute_inflation_risk_pct(r_liq, ipca_m)
     sharpe = compute_sharpe_ratio(retorno_liquido_aa, cdi_liquido_aa, vol_aa)
     sortino = compute_sortino_ratio(retorno_liquido_aa, cdi_liquido_aa, downside_aa)
+    omega = compute_omega_ratio(r_liq, cdi_liq_m)
+
+    beta = 0.0
+    bench_vol_aa = 0.0
+    if benchmark_mensal is not None and not benchmark_mensal.empty:
+        common_b = r_nom.index.intersection(benchmark_mensal.index)
+        if len(common_b) >= 2:
+            b_slice = benchmark_mensal.loc[common_b].astype(float)
+            beta = compute_beta(r_nom.loc[common_b], b_slice)
+            bench_vol_aa = compute_volatility_aa(b_slice)
+    treynor = compute_treynor_ratio(retorno_liquido_aa, cdi_liquido_aa, beta)
+    modigliani_m2 = compute_modigliani_m2(sharpe, cdi_liquido_aa, bench_vol_aa)
 
     return {
         "id_ativo": id_ativo,
@@ -182,6 +255,10 @@ def compute_asset_metrics(
         "risco_inflacionario_pct": risco_infl,
         "sharpe_ratio": sharpe,
         "sortino_ratio": sortino,
+        "omega_ratio": omega,
+        "beta_ibov": beta,
+        "treynor_ratio": treynor,
+        "modigliani_m2": modigliani_m2,
         "liquidez_dias": liquidez_dias,
         "aliquota_ir": aliquota_ir,
     }
@@ -192,8 +269,10 @@ def compute_all_assets_metrics(
     macro_mensal: pd.DataFrame,
     ativos_meta: dict[str, dict[str, Any]],
     ir_cdi_ref: float = 0.15,
+    include_extra_metrics: bool = False,
 ) -> pd.DataFrame:
     """Consolida métricas de todos os ativos e calcula score_risco_0_100 normalizado."""
+    benchmark_s = retornos_individuais.get("BOVA11")
     rows = []
     for id_ativo, series in retornos_individuais.items():
         rows.append(
@@ -203,6 +282,7 @@ def compute_all_assets_metrics(
                 macro_mensal=macro_mensal,
                 meta=ativos_meta[id_ativo],
                 ir_cdi_ref=ir_cdi_ref,
+                benchmark_mensal=benchmark_s,
             )
         )
 
@@ -230,9 +310,12 @@ def compute_all_assets_metrics(
         100.0 * (0.40 * vol_norm + 0.25 * dd_norm + 0.20 * cvar_norm + 0.15 * iliq_pen)
     ).clip(0.0, 100.0)
 
+    extra_cols = ("omega_ratio", "beta_ibov", "treynor_ratio", "modigliani_m2")
+    out_cols = list(RESUMO_METRICAS_COLUMNS) + (list(extra_cols) if include_extra_metrics else [])
+
     # Validação de sanidade matemática (zero NaN/Inf)
-    numeric_cols = [c for c in RESUMO_METRICAS_COLUMNS if c not in ("id_ativo", "nome", "classe")]
+    numeric_cols = [c for c in out_cols if c not in ("id_ativo", "nome", "classe")]
     if not np.isfinite(df[numeric_cols].to_numpy(dtype=float)).all():
         raise ValueError("Métricas finais de ativos contêm NaN ou Inf.")
 
-    return df[list(RESUMO_METRICAS_COLUMNS)].reset_index(drop=True)
+    return df[out_cols].reset_index(drop=True)

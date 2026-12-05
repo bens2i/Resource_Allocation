@@ -16,10 +16,14 @@ from src.analytics.returns import (
     compute_real_return_fisher,
 )
 from src.analytics.risk import (
+    compute_beta,
     compute_downside_deviation_aa,
     compute_drawdown_stats,
+    compute_modigliani_m2,
+    compute_omega_ratio,
     compute_sharpe_ratio,
     compute_sortino_ratio,
+    compute_treynor_ratio,
     compute_var_cvar_95,
     compute_volatility_aa,
 )
@@ -216,7 +220,7 @@ def _compute_portfolio_stats(
     # Retorno composto anualizado consistente com a janela completa de 10 anos
     ret_real_aa = float((1.0 + mu_p_m) ** 12.0 - 1.0)
 
-    # Série histórica realizada na interseção para drawdown, VaR, CVaR e downside
+    # Série histórica realizada na interseção para drawdown, VaR, CVaR, downside, Omega, Treynor e M²
     port_m = pd.Series(
         real_returns_aligned_sub.to_numpy(dtype=float) @ weights_sub,
         index=real_returns_aligned_sub.index,
@@ -226,6 +230,16 @@ def _compute_portfolio_stats(
     var_95, cvar_95 = compute_var_cvar_95(port_m)
     sharpe = compute_sharpe_ratio(ret_real_aa, rf_real_aa, vol_ann)
     sortino = compute_sortino_ratio(ret_real_aa, rf_real_aa, downside_aa)
+    omega = compute_omega_ratio(port_m, cdi_real_m)
+
+    beta = 0.0
+    bench_vol_aa = 0.0
+    if "BOVA11" in real_returns_aligned_sub.columns:
+        b_s = real_returns_aligned_sub["BOVA11"].astype(float)
+        beta = compute_beta(port_m, b_s)
+        bench_vol_aa = compute_volatility_aa(b_s)
+    treynor = compute_treynor_ratio(ret_real_aa, rf_real_aa, beta)
+    modigliani_m2 = compute_modigliani_m2(sharpe, rf_real_aa, bench_vol_aa)
 
     # Contribuição Marginal de Risco (MCR) e Percentual (PCR)
     if vol_ann > 1e-12:
@@ -250,8 +264,12 @@ def _compute_portfolio_stats(
         "retorno_real_aa": float(ret_real_aa),
         "volatilidade_aa": float(vol_ann),
         "downside_deviation_aa": float(downside_aa),
+        "omega_ratio": float(omega),
         "sharpe_ratio": float(sharpe),
         "sortino_ratio": float(sortino),
+        "beta_ibov": float(beta),
+        "treynor_ratio": float(treynor),
+        "modigliani_m2": float(modigliani_m2),
         "max_drawdown": float(max_dd),
         "tempo_recuperacao_meses": int(tempo_rec),
         "var_95_mensal": float(var_95),
@@ -491,11 +509,41 @@ def optimize_regime(
         max_single_weight=TARGET_VOL_PROFILES["arrojada"]["max_single"],
     )
 
-    # Fronteira Eficiente completa (curva teórica long-only 0 <= w <= 1)
+    # Fronteira Eficiente PRÁTICA (com teto de 20% em Crédito Privado -> onde ficam as 3 estrelas!)
+    frontier_pratica: list[dict[str, Any]] = []
+    vol_max_pratica = float(np.sqrt(max(np.max(np.diag(cov_ann)), 1e-6)))
+    vol_grid = np.linspace(0.012, min(vol_max_pratica, 0.22), n_frontier_points)
+    for tv in vol_grid:
+        w_p = _solve_target_volatility(
+            mu_ann=mu_ann,
+            cov_ann=cov_ann,
+            target_vol=float(tv),
+            private_credit_idx=private_credit_idx,
+            private_credit_cap=PRIVATE_CREDIT_CAP,
+            max_single_weight=0.65,
+        )
+        vol_p = float(np.sqrt(max(w_p @ cov_ann @ w_p, 0.0)))
+        ret_p = float(np.dot(w_p, mu_ann))
+        sharpe_p = compute_sharpe_ratio(ret_p, rf_real_aa, vol_p)
+        weights_dict = {aid: 0.0 for aid in all_ids}
+        for i, aid in enumerate(eligible_ids):
+            weights_dict[aid] = float(w_p[i])
+        frontier_pratica.append(
+            {
+                "retorno_real_aa": ret_p,
+                "volatilidade_aa": vol_p,
+                "sharpe_ratio": sharpe_p,
+                "pesos": weights_dict,
+            }
+        )
+    # Ordena por volatilidade crescente para traçado limpo
+    frontier_pratica.sort(key=lambda pt: pt["volatilidade_aa"])
+
+    # Fronteira Eficiente Teórica Irrestrita (referência tracejada 0 <= w <= 1)
     w_unconstrained_min = _solve_min_variance(cov_ann, max_weight=1.0)
     r_front_min = float(np.dot(w_unconstrained_min, mu_ann))
     r_front_max = float(np.max(mu_ann))
-    frontier_points: list[dict[str, Any]] = []
+    frontier_teorica: list[dict[str, Any]] = []
     if r_front_max - r_front_min > 1e-6:
         targets = np.linspace(r_front_min, r_front_max, n_frontier_points)
     else:
@@ -509,7 +557,7 @@ def optimize_regime(
         weights_dict = {aid: 0.0 for aid in all_ids}
         for i, aid in enumerate(eligible_ids):
             weights_dict[aid] = float(w_pt[i])
-        frontier_points.append(
+        frontier_teorica.append(
             {
                 "retorno_real_aa": ret_pt,
                 "volatilidade_aa": vol_pt,
@@ -558,7 +606,8 @@ def optimize_regime(
         "mu_mensal_map": {aid: float(mu_mensal[i]) for i, aid in enumerate(eligible_ids)},
         "cov_mensal_matrix": cov_mensal,
         "carteiras": carteiras,
-        "fronteira_eficiente": frontier_points,
+        "fronteira_eficiente": frontier_pratica,
+        "fronteira_teorica": frontier_teorica,
         "matriz_correlacao": {
             "ativos": list(corr_df.columns),
             "valores": corr_df.to_numpy(dtype=float).tolist(),
