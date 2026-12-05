@@ -66,6 +66,7 @@ def build_web_payload(
     macro_mensal: pd.DataFrame | None = None,
     retornos_individuais: dict[str, pd.Series] | None = None,
     tesouro_snapshot: list[dict[str, Any]] | None = None,
+    imovel_defaults: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Monta e valida o payload JSON completo para a interface web estática."""
     _validate_portfolio_regimes(opt_results, ativos_meta)
@@ -137,6 +138,15 @@ def build_web_payload(
         },
         "macro": macro_summary,
         "tesouro_hoje": tesouro_snapshot or [],
+        "imovel_defaults": imovel_defaults
+        or {
+            "yield_aluguel_anual": 0.055,
+            "valorizacao_anual_estimada": 0.04,
+            "vacancia_ou_custos_anual": 0.015,
+            "volatilidade_estimada": 0.08,
+            "aliquota_ir": 0.15,
+            "liquidez_dias": 180,
+        },
         "ativos": ativos_records,
         "series_mensais": series_mensais,
         "regimes": regimes_payload,

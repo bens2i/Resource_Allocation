@@ -4,14 +4,15 @@
 
   const STATE = {
     data: null,
+    originalDataSnapshot: null,
     regime: "com_imoveis",
     monthsWindow: 120,
     assetScope: "TODOS",
-    tesouroFilter: "TODOS",
     searchQuery: "",
     area2Port: "equilibrada",
     recipeAmount: 100000,
     customWeights: {},
+    imovelCustomActive: false,
     area3Port: "equilibrada",
     mcInitialCapital: 100000,
     sortCol: "retorno_real_aa",
@@ -399,52 +400,278 @@
         </div>`
       )
       .join("");
-
-    renderTesouroHojeTable();
   }
 
-  function renderTesouroHojeTable() {
-    const snap = STATE.data.tesouro_hoje || [];
-    const tbody = document.getElementById("tesouro-hoje-tbody");
-    const titleEl = document.getElementById("tesouro-hoje-title");
-    if (!snap.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b">Cotações diárias do Tesouro Direto indisponíveis no cache atual.</td></tr>`;
+  // ---------------------------------------------------------------------------
+  // Recálculo Client-Side das Premissas do Imóvel (Área 1 + Otimizador Área 2 + FIRE)
+  // ---------------------------------------------------------------------------
+  function solveTargetVolJS(muAnn, covAnn, targetVol, privIdx, privCap, maxSingle) {
+    const n = muAnn.length;
+    const cap = Math.max(maxSingle, 1 / n + 1e-6);
+
+    function projectConstraints(wIn) {
+      const w = wIn.slice();
+      for (let iter = 0; iter < 12; iter++) {
+        for (let i = 0; i < n; i++) w[i] = Math.min(cap, Math.max(0, w[i]));
+        let privSum = 0;
+        for (let k = 0; k < privIdx.length; k++) privSum += w[privIdx[k]];
+        if (privSum > privCap && privSum > 1e-12) {
+          const ratio = privCap / privSum;
+          for (let k = 0; k < privIdx.length; k++) w[privIdx[k]] *= ratio;
+        }
+        let s = 0;
+        for (let i = 0; i < n; i++) s += w[i];
+        if (s <= 1e-12) {
+          for (let i = 0; i < n; i++) w[i] = 1 / n;
+        } else {
+          // Redistribui excesso/falta preferencialmente fora do crédito privado se no teto
+          const diff = 1.0 - s;
+          const free = [];
+          for (let i = 0; i < n; i++) {
+            const isPriv = privIdx.includes(i);
+            if (diff > 0) {
+              if (w[i] < cap - 1e-9 && (!isPriv || privSum < privCap - 1e-9)) free.push(i);
+            } else {
+              if (w[i] > 1e-9) free.push(i);
+            }
+          }
+          if (free.length > 0) {
+            const delta = diff / free.length;
+            for (let k = 0; k < free.length; k++) w[free[k]] += delta;
+          } else {
+            for (let i = 0; i < n; i++) w[i] /= s;
+          }
+        }
+      }
+      let s = 0;
+      for (let i = 0; i < n; i++) {
+        if (w[i] < 1e-5) w[i] = 0;
+        s += w[i];
+      }
+      for (let i = 0; i < n; i++) w[i] = s > 0 ? w[i] / s : 1 / n;
+      return w;
+    }
+
+    function portStats(w) {
+      let r = 0;
+      for (let i = 0; i < n; i++) r += w[i] * muAnn[i];
+      let v2 = 0;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) v2 += w[i] * covAnn[i][j] * w[j];
+      }
+      return { ret: r, vol: Math.sqrt(Math.max(v2, 0)) };
+    }
+
+    // 1. Encontra âncora de baixa volatilidade (minimiza variância sujeito ao teto)
+    let wMin = projectConstraints(new Array(n).fill(1 / n));
+    for (let step = 0; step < 180; step++) {
+      const grad = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) grad[i] += 2 * covAnn[i][j] * wMin[j];
+      }
+      const lr = 0.25 / (1 + step * 0.03);
+      wMin = projectConstraints(wMin.map((wi, i) => wi - lr * grad[i]));
+    }
+
+    // 2. Ascensão penalizada para maximizar retorno sujeito a vol <= targetVol
+    let bestW = wMin.slice();
+    let bestRet = portStats(wMin).ret;
+    const lambdas = [0.2, 0.6, 1.5, 4.0, 12.0, 35.0, 100.0];
+
+    for (let li = 0; li < lambdas.length; li++) {
+      const lam = lambdas[li];
+      let w = wMin.slice();
+      for (let step = 0; step < 260; step++) {
+        const grad = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) {
+          let covWi = 0;
+          for (let j = 0; j < n; j++) covWi += covAnn[i][j] * w[j];
+          grad[i] = muAnn[i] - lam * covWi;
+        }
+        const lr = 0.35 / (1 + step * 0.025);
+        w = projectConstraints(w.map((wi, i) => wi + lr * grad[i]));
+      }
+      const st = portStats(w);
+      if (st.vol <= targetVol + 0.0015) {
+        if (st.ret > bestRet) {
+          bestRet = st.ret;
+          bestW = w.slice();
+        }
+      } else {
+        // Interpolação binária entre wMin e w para bater exatamente na borda targetVol
+        let lo = 0;
+        let hi = 1;
+        for (let b = 0; b < 18; b++) {
+          const mid = 0.5 * (lo + hi);
+          const wm = wMin.map((v, i) => (1 - mid) * v + mid * w[i]);
+          if (portStats(wm).vol <= targetVol) lo = mid;
+          else hi = mid;
+        }
+        const wEdge = projectConstraints(wMin.map((v, i) => (1 - lo) * v + lo * w[i]));
+        const stEdge = portStats(wEdge);
+        if (stEdge.vol <= targetVol + 0.002 && stEdge.ret > bestRet) {
+          bestRet = stEdge.ret;
+          bestW = wEdge;
+        }
+      }
+    }
+    return bestW;
+  }
+
+  function applyImovelInputsClientSide(isReset = false) {
+    const def = STATE.originalDataSnapshot.imovel_defaults || {
+      id_ativo: "IMOVEL_RESIDENCIAL",
+      yield_aluguel_anual: 0.055,
+      valorizacao_anual_estimada: 0.04,
+      vacancia_ou_custos_anual: 0.015,
+      volatilidade_estimada: 0.08,
+      aliquota_ir: 0.15,
+    };
+    const imId = def.id_ativo || "IMOVEL_RESIDENCIAL";
+
+    if (isReset) {
+      document.getElementById("imovel-yield").value = (def.yield_aluguel_anual * 100).toFixed(1);
+      document.getElementById("imovel-valorizacao").value = (def.valorizacao_anual_estimada * 100).toFixed(1);
+      document.getElementById("imovel-vacancia").value = (def.vacancia_ou_custos_anual * 100).toFixed(1);
+      document.getElementById("imovel-ir").value = (def.aliquota_ir * 100).toFixed(1);
+      document.getElementById("imovel-vol").value = (def.volatilidade_estimada * 100).toFixed(1);
+      STATE.data = JSON.parse(JSON.stringify(STATE.originalDataSnapshot));
+      STATE.imovelCustomActive = false;
+      updateImovelSummaryBanner();
+      renderAllAreas();
       return;
     }
 
-    const refDate = fmtDateBR(snap[0].data_ref);
-    titleEl.textContent = `🏛️ Cotações e Taxas Reais do Tesouro Direto Hoje (Ref. ${refDate})`;
+    const yieldAa = Math.max(0, (parseFloat(document.getElementById("imovel-yield").value) || 0) / 100);
+    const valAa = (parseFloat(document.getElementById("imovel-valorizacao").value) || 0) / 100;
+    const vacAa = Math.max(0, (parseFloat(document.getElementById("imovel-vacancia").value) || 0) / 100);
+    const irRate = Math.min(1, Math.max(0, (parseFloat(document.getElementById("imovel-ir").value) || 0) / 100));
+    const volAa = Math.max(0.005, (parseFloat(document.getElementById("imovel-vol").value) || 8) / 100);
 
-    const filtered =
-      STATE.tesouroFilter === "TODOS"
-        ? snap
-        : snap.filter((row) => row.tipo_titulo === STATE.tesouroFilter);
+    // Parte sempre do snapshot original para evitar acúmulo de arredondamento
+    STATE.data = JSON.parse(JSON.stringify(STATE.originalDataSnapshot));
+    STATE.imovelCustomActive = true;
 
-    function mapSeriesLabel(row) {
-      if (row.tipo_titulo === "Tesouro Selic") return "TESOURO_SELIC (Selic 2029)";
-      if (row.tipo_titulo === "Tesouro Prefixado") return "TESOURO_PREFIXADO (2–6 anos)";
-      if (row.tipo_titulo === "Tesouro IPCA+") {
-        if (row.prazo_anos >= 12) return "TESOURO_IPCA_LONGO (15+ anos)";
-        if (row.prazo_anos >= 4) return "TESOURO_IPCA_MEDIO (5–10 anos)";
-        return "Curto prazo / Cesta IMAB11";
-      }
-      return "-";
+    const sm = STATE.data.series_mensais;
+    const origSeries = STATE.originalDataSnapshot.series_mensais.ativos[imId];
+    if (!origSeries || !origSeries.length) return;
+
+    // Preserva exatamente o perfil de ruído padronizado original e reescala para a nova média e vol
+    const origMean = origSeries.reduce((a, b) => a + b, 0) / origSeries.length;
+    const origStd = stdSample(origSeries) || 1e-6;
+    const rAnualNom = yieldAa + valAa - vacAa;
+    const rMensalAlvo = Math.pow(Math.max(1 + rAnualNom, 0.05), 1 / 12) - 1;
+    const stdMensalAlvo = volAa / Math.sqrt(12);
+
+    const newNomSeries = origSeries.map((v) => {
+      const z = (v - origMean) / origStd;
+      return Math.max(-0.95, rMensalAlvo + z * stdMensalAlvo);
+    });
+    sm.ativos[imId] = newNomSeries;
+
+    // Atualiza metadados do imóvel em STATE.data.ativos
+    const imRec = STATE.data.ativos.find((a) => a.id_ativo === imId);
+    if (imRec) {
+      imRec.aliquota_ir = irRate;
+      const recalculated = computeWindowAssetsMetrics(sm.datas.length).find((a) => a.id_ativo === imId);
+      if (recalculated) Object.assign(imRec, recalculated);
     }
 
-    tbody.innerHTML = filtered
-      .map(
-        (r) => `
-        <tr>
-          <td><strong>${r.titulo}</strong></td>
-          <td>${fmtDateBR(r.vencimento)}</td>
-          <td class="num">${fmtNum(r.prazo_anos, 1)}</td>
-          <td class="num val-pos"><strong>${r.taxa_formatada}</strong></td>
-          <td class="num">${fmtNum(r.taxa_venda, 2)}%</td>
-          <td class="num">${fmtBRL(r.pu_base)}</td>
-          <td><span class="class-pill">${mapSeriesLabel(r)}</span></td>
-        </tr>`
-      )
-      .join("");
+    // Recalcula mu_mensal, cov_mensal e os 3 perfis de Volatilidade-Alvo para o regime com_imoveis
+    const reg = STATE.data.regimes.com_imoveis;
+    const elig = reg.ativos_elegiveis;
+    const imIdx = elig.indexOf(imId);
+    if (imIdx >= 0) {
+      const netIm = netMonthlySeries(newNomSeries, irRate);
+      const realIm = netIm.map((r, t) => (1 + r) / (1 + sm.ipca[t]) - 1);
+      const muImM = realIm.reduce((a, b) => a + b, 0) / realIm.length;
+      const stdImM = stdSample(realIm);
+      const origStdImM = Math.sqrt(Math.max(reg.cov_mensal[imIdx][imIdx], 1e-12));
+      const scaleVol = origStdImM > 1e-12 ? stdImM / origStdImM : 1.0;
+
+      reg.mu_mensal_map[imId] = muImM;
+      for (let j = 0; j < elig.length; j++) {
+        if (j === imIdx) {
+          reg.cov_mensal[imIdx][imIdx] = stdImM * stdImM;
+        } else {
+          reg.cov_mensal[imIdx][j] *= scaleVol;
+          reg.cov_mensal[j][imIdx] = reg.cov_mensal[imIdx][j];
+        }
+      }
+
+      const muAnn = elig.map((id) => Math.pow(1 + reg.mu_mensal_map[id], 12) - 1);
+      const covAnn = reg.cov_mensal.map((row) => row.map((v) => v * 12));
+      const assetsById = {};
+      STATE.data.ativos.forEach((a) => (assetsById[a.id_ativo] = a));
+      const privIdx = [];
+      elig.forEach((id, i) => {
+        if (assetsById[id]?.classe === "RENDA_FIXA_CDI") privIdx.push(i);
+      });
+
+      const profiles = [
+        { key: "conservadora", targetVol: 0.025, maxSingle: 0.65 },
+        { key: "equilibrada", targetVol: 0.065, maxSingle: 0.45 },
+        { key: "arrojada", targetVol: 0.125, maxSingle: 0.65 },
+      ];
+
+      profiles.forEach(({ key, targetVol, maxSingle }) => {
+        const w = solveTargetVolJS(muAnn, covAnn, targetVol, privIdx, reg.teto_credito_privado || 0.2, maxSingle);
+        let muP = 0;
+        for (let i = 0; i < elig.length; i++) muP += w[i] * reg.mu_mensal_map[elig[i]];
+        let varM = 0;
+        for (let i = 0; i < elig.length; i++) {
+          for (let j = 0; j < elig.length; j++) varM += w[i] * reg.cov_mensal[i][j] * w[j];
+        }
+        const volM = Math.sqrt(Math.max(varM, 0));
+        const volA = volM * Math.sqrt(12);
+        const retA = Math.pow(1 + muP, 12) - 1;
+        const sharpe = volA > 1e-12 ? (retA - reg.rf_real_aa) / volA : 0;
+
+        const pesosMap = {};
+        const mcrMap = {};
+        const pcrMap = {};
+        elig.forEach((id, i) => {
+          pesosMap[id] = w[i];
+          let covWi = 0;
+          for (let j = 0; j < elig.length; j++) covWi += covAnn[i][j] * w[j];
+          const mcr = volA > 1e-12 ? covWi / volA : 0;
+          mcrMap[id] = mcr;
+          pcrMap[id] = volA > 1e-12 ? (w[i] * mcr) / volA : 0;
+        });
+
+        Object.assign(reg.carteiras[key], {
+          pesos: pesosMap,
+          retorno_real_aa: retA,
+          volatilidade_aa: volA,
+          sharpe_ratio: sharpe,
+          mu_mensal_real: muP,
+          vol_mensal_real: volM,
+          contribuicao_marginal_risco: mcrMap,
+          contribuicao_percentual_risco: pcrMap,
+        });
+      });
+    }
+
+    updateImovelSummaryBanner();
+    renderAllAreas();
+  }
+
+  function updateImovelSummaryBanner() {
+    const card = document.getElementById("imovel-editor-card");
+    if (!card) return;
+    card.classList.toggle("hidden", STATE.regime !== "com_imoveis");
+    if (STATE.regime !== "com_imoveis") return;
+
+    const imRec = STATE.data.ativos.find((a) => a.classe === "IMOVEL");
+    const summaryEl = document.getElementById("imovel-live-summary");
+    if (!imRec || !summaryEl) return;
+    const eqW = (STATE.data.regimes.com_imoveis.carteiras.equilibrada.pesos[imRec.id_ativo] || 0) * 100;
+    const arrW = (STATE.data.regimes.com_imoveis.carteiras.arrojada.pesos[imRec.id_ativo] || 0) * 100;
+    summaryEl.innerHTML =
+      `<strong>Imóvel simulado agora:</strong> Retorno Nominal <strong>${fmtPct(imRec.retorno_nominal_aa)} a.a.</strong> • ` +
+      `Líquido de IR <strong>${fmtPct(imRec.retorno_liquido_aa)} a.a.</strong> • ` +
+      `Real acima do IPCA <strong>${fmtPct(imRec.retorno_real_aa)} a.a.</strong> • Volatilidade <strong>${fmtPct(imRec.volatilidade_aa)}</strong> → ` +
+      `Peso ótimo sugerido: <strong>${fmtNum(eqW, 1)}%</strong> na Equilibrada e <strong>${fmtNum(arrW, 1)}%</strong> na Arrojada.`;
   }
 
   function renderArea1() {
@@ -1100,7 +1327,7 @@
     if (STATE.regime === "com_imoveis" && imovelWeight < 0.001 && assetsById["IMOVEL_RESIDENCIAL"]) {
       const im = assetsById["IMOVEL_RESIDENCIAL"];
       imovelNote.innerHTML =
-        `<strong>Nota sobre Imóveis neste regime:</strong> O otimizador atribuiu <strong>0%</strong> ao <em>${im.nome}</em> porque, com as premissas atuais em <code>data/ativos_manuais.csv</code> (retorno real líquido de ${fmtPct(im.retorno_real_aa)} a.a. e volatilidade de ${fmtPct(im.volatilidade_aa)}), a combinação de Renda Fixa + Ações/ETFs entrega mais retorno real por unidade de risco. Caso seu imóvel tenha yield ou valorização maiores, basta ajustar o CSV.`;
+        `<strong>Nota sobre Imóveis neste perfil:</strong> Com as premissas atuais acima (retorno real líquido de ${fmtPct(im.retorno_real_aa)} a.a. e volatilidade de ${fmtPct(im.volatilidade_aa)}), o otimizador atribuiu <strong>0%</strong> ao <em>${im.nome}</em>. Experimente aumentar o yield de aluguel ou a valorização no painel <strong>🏠 Personalize as Premissas do Seu Imóvel</strong> logo acima para ver o imóvel entrar automaticamente na carteira!`;
       imovelNote.classList.remove("hidden");
     } else {
       imovelNote.classList.add("hidden");
@@ -1724,6 +1951,7 @@
 
   function renderAllAreas() {
     updateRegimeBadges();
+    updateImovelSummaryBanner();
     renderArea1();
     renderArea2();
     renderArea3();
@@ -1765,14 +1993,15 @@
       });
     });
 
-    // Filtro de tipo de título na tabela "Tesouro Direto Hoje"
-    document.querySelectorAll("#tesouro-type-tabs .mini-tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.tesouroFilter = btn.dataset.ttype;
-        syncMiniTabs("tesouro-type-tabs", STATE.tesouroFilter, "ttype");
-        renderTesouroHojeTable();
-      });
+    // Inputs interativos do Imóvel (client-side)
+    ["imovel-yield", "imovel-valorizacao", "imovel-vacancia", "imovel-ir", "imovel-vol"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", () => applyImovelInputsClientSide(false));
     });
+    const resetImBtn = document.getElementById("btn-reset-imovel");
+    if (resetImBtn) {
+      resetImBtn.addEventListener("click", () => applyImovelInputsClientSide(true));
+    }
 
     // Busca e filtro por classe na Tabela Área 1
     document.getElementById("asset-search-input").addEventListener("input", (e) => {
@@ -1909,7 +2138,20 @@
 
   async function init() {
     try {
-      STATE.data = await loadDashboardData();
+      const rawData = await loadDashboardData();
+      STATE.originalDataSnapshot = JSON.parse(JSON.stringify(rawData));
+      STATE.data = rawData;
+
+      // Sincroniza defaults do imóvel vindos do CSV
+      const def = rawData.imovel_defaults;
+      if (def) {
+        document.getElementById("imovel-yield").value = (def.yield_aluguel_anual * 100).toFixed(1);
+        document.getElementById("imovel-valorizacao").value = (def.valorizacao_anual_estimada * 100).toFixed(1);
+        document.getElementById("imovel-vacancia").value = (def.vacancia_ou_custos_anual * 100).toFixed(1);
+        document.getElementById("imovel-ir").value = (def.aliquota_ir * 100).toFixed(1);
+        document.getElementById("imovel-vol").value = (def.volatilidade_estimada * 100).toFixed(1);
+      }
+
       bindEvents();
       renderMacroCards();
       renderFireEducationalSection();

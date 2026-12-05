@@ -61,6 +61,12 @@ tickers_mercado:
     moeda: "BRL"
     liquidez_dias: 2
     aliquota_ir: 0.15
+  - ticker: "DIVO11.SA"
+    nome: "ETF Dividendos Brasil (DIVO11)"
+    classe: "ETF_BRASIL"
+    moeda: "BRL"
+    liquidez_dias: 2
+    aliquota_ir: 0.15
   - ticker: "IVVB11.SA"
     nome: "ETF S&P 500 BRL (IVVB11)"
     classe: "ETF_INTERNACIONAL"

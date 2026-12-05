@@ -87,6 +87,20 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
     )
     fire_config = get_fire_lifecycle_config()
 
+    imovel_rows = manual_df[manual_df["classe"] == "IMOVEL"]
+    imovel_defaults = None
+    if not imovel_rows.empty:
+        r0 = imovel_rows.iloc[0]
+        imovel_defaults = {
+            "id_ativo": str(r0["id_ativo"]),
+            "yield_aluguel_anual": float(r0["yield_aluguel_anual"]),
+            "valorizacao_anual_estimada": float(r0["valorizacao_anual_estimada"]),
+            "vacancia_ou_custos_anual": float(r0["vacancia_ou_custos_anual"]),
+            "volatilidade_estimada": float(r0["volatilidade_estimada"]),
+            "aliquota_ir": float(r0["aliquota_ir"]),
+            "liquidez_dias": int(r0["liquidez_dias"]),
+        }
+
     logger.info("6/6 Validando e exportando %s e %s...", csv_out, json_out)
     payload = build_web_payload(
         config=config,
@@ -100,6 +114,7 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
         macro_mensal=macro_mensal,
         retornos_individuais=retornos_individuais,
         tesouro_snapshot=tesouro_snapshot,
+        imovel_defaults=imovel_defaults,
     )
     export_outputs(
         metrics_df=metrics_df,

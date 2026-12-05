@@ -62,40 +62,6 @@
         <strong>Dólar PTAX</strong> é a cotação oficial de fechamento mais recente do Banco Central, e <strong>Juros Reais</strong> é o ganho da Selic já descontada a inflação (IPCA).
       </div>
 
-      <!-- Painel de Taxas e Vencimentos Reais do Tesouro Direto Hoje -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3 id="tesouro-hoje-title">🏛️ Cotações e Taxas Reais do Tesouro Direto Hoje</h3>
-            <p class="card-desc">
-              Taxas de compra e preços unitários (PU) oficiais da última divulgação do Tesouro Transparente — especificando exatamente cada vencimento (Selic, IPCA+ e Prefixado) usado como referência no dashboard.
-            </p>
-          </div>
-          <div class="mini-tabs" id="tesouro-type-tabs">
-            <button type="button" class="mini-tab active" data-ttype="TODOS">Todos</button>
-            <button type="button" class="mini-tab" data-ttype="Tesouro IPCA+">IPCA+</button>
-            <button type="button" class="mini-tab" data-ttype="Tesouro Prefixado">Prefixado</button>
-            <button type="button" class="mini-tab" data-ttype="Tesouro Selic">Selic</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table" id="tesouro-hoje-table">
-            <thead>
-              <tr>
-                <th>Título Exato</th>
-                <th>Vencimento</th>
-                <th class="num">Prazo (anos)</th>
-                <th class="num">Taxa Compra Hoje</th>
-                <th class="num">Taxa Resgate (Venda)</th>
-                <th class="num">Preço Unitário (PU)</th>
-                <th>Série Histórica Associada</th>
-              </tr>
-            </thead>
-            <tbody id="tesouro-hoje-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-
       <!-- Barra interativa de seleção de meses -->
       <div class="toolbar-card window-toolbar">
         <div class="window-slider-group">
@@ -242,6 +208,42 @@
       <div class="guide-box guide-method" id="unconstrained-note">
         <strong>📌 Transparência Metodológica — Por que NÃO usamos a saída irrestrita do Máximo Sharpe (e por que limitamos Crédito Privado em 20%)?</strong>
         <p id="unconstrained-note-body" style="margin:6px 0 0">Carregando diagnóstico do otimizador irrestrito...</p>
+      </div>
+
+      <!-- Painel Interativo de Premissas do Imóvel (visível no regime Com Imóveis) -->
+      <div class="card imovel-editor-card" id="imovel-editor-card">
+        <div class="card-header">
+          <div>
+            <h3>🏠 Personalize as Premissas do Seu Imóvel (Recálculo Instantâneo no Navegador)</h3>
+            <p class="card-desc">
+              Ajuste aluguel, valorização, vacância/custos, IR e volatilidade do imóvel direto aqui — a tabela da Área 1, os 3 portfólios sugeridos e a Fronteira Eficiente recalculam na hora (sem precisar editar CSV).
+            </p>
+          </div>
+          <button type="button" class="btn-outline" id="btn-reset-imovel">Restaurar Padrão</button>
+        </div>
+        <div class="imovel-inputs-grid">
+          <div class="form-group">
+            <label for="imovel-yield">Yield Aluguel Bruto (% a.a.)</label>
+            <input type="number" id="imovel-yield" class="input-field" value="5.5" min="0" max="25" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="imovel-valorizacao">Valorização Anual (% a.a.)</label>
+            <input type="number" id="imovel-valorizacao" class="input-field" value="4.0" min="-10" max="25" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="imovel-vacancia">Vacância + Custos (% a.a.)</label>
+            <input type="number" id="imovel-vacancia" class="input-field" value="1.5" min="0" max="15" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="imovel-ir">Alíquota IR Efetiva (%)</label>
+            <input type="number" id="imovel-ir" class="input-field" value="15.0" min="0" max="27.5" step="1" />
+          </div>
+          <div class="form-group">
+            <label for="imovel-vol">Volatilidade Estimada (% a.a.)</label>
+            <input type="number" id="imovel-vol" class="input-field" value="8.0" min="1" max="30" step="0.5" />
+          </div>
+        </div>
+        <div class="imovel-live-summary" id="imovel-live-summary"></div>
       </div>
 
       <div class="portfolio-cards-grid" id="portfolio-summary-cards"></div>
