@@ -56,7 +56,58 @@
     CAMBIO: "Proteção Cambial",
   };
 
-  const PLOT_CONFIG = { responsive: true, displayModeBar: false };
+  function getPlotlyConfig() {
+    return { responsive: true, displayModeBar: window.innerWidth > 768 };
+  }
+
+  function adjustAxisForMobile(axis) {
+    if (!axis) return axis;
+    const next = {
+      ...axis,
+      tickfont: { ...(axis.tickfont || {}), size: 11 },
+      automargin: true,
+    };
+    if (typeof axis.title === "string") {
+      next.title = { text: axis.title, font: { size: 11 } };
+    } else if (axis.title && typeof axis.title === "object") {
+      next.title = { ...axis.title, font: { ...(axis.title.font || {}), size: 11 } };
+    }
+    return next;
+  }
+
+  function getResponsivePlotlyLayout(baseLayout) {
+    if (window.innerWidth > 768) {
+      return baseLayout;
+    }
+
+    const mobileLayout = {
+      ...baseLayout,
+      font: { ...(baseLayout.font || {}), size: 11 },
+      margin: { l: 42, r: 12, t: 40, b: 70 },
+      legend: {
+        ...(baseLayout.legend || {}),
+        orientation: "h",
+        y: -0.25,
+        x: 0,
+        font: { size: 11 },
+      },
+    };
+
+    if (typeof baseLayout.title === "string") {
+      mobileLayout.title = { text: baseLayout.title, font: { size: 14 } };
+    } else if (baseLayout.title && typeof baseLayout.title === "object") {
+      mobileLayout.title = {
+        ...baseLayout.title,
+        font: { ...(baseLayout.title.font || {}), size: 14 },
+      };
+    }
+
+    if (baseLayout.xaxis) mobileLayout.xaxis = adjustAxisForMobile(baseLayout.xaxis);
+    if (baseLayout.yaxis) mobileLayout.yaxis = adjustAxisForMobile(baseLayout.yaxis);
+    if (baseLayout.yaxis2) mobileLayout.yaxis2 = adjustAxisForMobile(baseLayout.yaxis2);
+
+    return mobileLayout;
+  }
 
   // Formatadores PT-BR
   const fmtPct = (v, dec = 2) =>
@@ -833,15 +884,15 @@
     Plotly.newPlot(
       "chart-scatter",
       traces,
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 58, r: 24, t: 18, b: 54 },
         xaxis: { title: `Volatilidade Anualizada (%) — janela ${win}m`, gridcolor: "#e2e8f0", zeroline: true },
         yaxis: { title: `Retorno Real Líquido a.a. (%) — janela ${win}m`, gridcolor: "#e2e8f0", zeroline: true },
         legend: { orientation: "h", y: -0.24 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
 
     renderAssetsTable(allAssets);
@@ -1402,15 +1453,15 @@
     Plotly.newPlot(
       targetDivId,
       traces,
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 56, r: 18, t: 16, b: 60 },
         xaxis: { title: axisCfg.xLabel, gridcolor: "#e2e8f0" },
         yaxis: { title: "Retorno Real Líquido a.a. (%)", gridcolor: "#e2e8f0" },
         legend: { orientation: "h", y: -0.3 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
   }
 
@@ -1635,7 +1686,7 @@
           hovertemplate: "<b>%{x}</b><br>PCR: %{y:.2f}%<br>MCR: %{customdata:.2f}% a.a.<extra></extra>",
         },
       ],
-      {
+      getResponsivePlotlyLayout({
         barmode: "group",
         margin: { l: 50, r: 16, t: 16, b: 68 },
         yaxis: { title: "Participação (%)", gridcolor: "#e2e8f0" },
@@ -1643,8 +1694,8 @@
         legend: { orientation: "h", y: -0.28 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
 
     // Matriz de Correlação
@@ -1668,14 +1719,14 @@
           hovertemplate: "%{x} × %{y}<br>Correlação: %{z:.3f}<extra></extra>",
         },
       ],
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 135, r: 24, t: 16, b: 105 },
         xaxis: { tickangle: -35 },
         yaxis: { autorange: "reversed" },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
   }
 
@@ -1759,15 +1810,15 @@
           hoverinfo: "skip",
         },
       ],
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 74, r: 18, t: 16, b: 48 },
         xaxis: { title: "Anos de Acumulação", gridcolor: "#e2e8f0" },
         yaxis: { title: "Patrimônio Real (R$)", tickprefix: "R$ ", gridcolor: "#e2e8f0" },
         legend: { orientation: "h", y: -0.24 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
 
     const yearsNeg = mcAll.equilibrada.prob_negativo_por_ano.map((r) => r.ano);
@@ -1789,15 +1840,15 @@
     Plotly.newPlot(
       "chart-mc-neg",
       negTraces,
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 56, r: 18, t: 16, b: 48 },
         xaxis: { title: "Horizonte (Anos)", gridcolor: "#e2e8f0" },
         yaxis: { title: "Prob. Retorno Real < 0 (%)", rangemode: "tozero", gridcolor: "#e2e8f0" },
         legend: { orientation: "h", y: -0.24 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
 
     const checkpoints = [1, 2, 3, 5, 10, 15, 20].filter((y) => y <= yearsNeg.length);
@@ -2163,7 +2214,7 @@
           hovertemplate: "Idade %{x}a<br>Fixo: R$ %{y:,.0f}<extra></extra>",
         },
       ],
-      {
+      getResponsivePlotlyLayout({
         margin: { l: 78, r: 22, t: 28, b: 48 },
         xaxis: { title: "Idade (Anos)", gridcolor: "#e2e8f0" },
         yaxis: {
@@ -2184,8 +2235,8 @@
         legend: { orientation: "h", y: -0.15 },
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-      },
-      PLOT_CONFIG
+      }),
+      getPlotlyConfig()
     );
   }
 
@@ -2423,6 +2474,28 @@
       const el = document.getElementById(id);
       el.addEventListener("input", renderArea4);
       el.addEventListener("change", renderArea4);
+    });
+
+    // Reajuste responsivo dos gráficos Plotly ao redimensionar ou girar o aparelho (debounce)
+    let resizeTimer = null;
+    let lastViewportWidth = window.innerWidth;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const currentWidth = window.innerWidth;
+        if (Math.abs(currentWidth - lastViewportWidth) >= 20) {
+          lastViewportWidth = currentWidth;
+          if (STATE.data) {
+            renderActiveTab();
+          }
+        } else if (typeof Plotly !== "undefined" && Plotly.Plots) {
+          document.querySelectorAll(".plot-box").forEach((el) => {
+            if (el.data && el.offsetParent !== null) {
+              Plotly.Plots.resize(el);
+            }
+          });
+        }
+      }, 220);
     });
   }
 
