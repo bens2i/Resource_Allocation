@@ -34,6 +34,8 @@ jobs:
           pip install -r requirements.txt
 
       - name: Executar pipeline de coleta, risco, portfólio e exportação
+        env:
+          FORCE_REFRESH: "1"
         run: python src/main.py
 
       - name: Rodar suíte de validação pytest

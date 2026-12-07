@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -38,6 +39,9 @@ def run_pipeline(root_dir: Path | None = None) -> dict:
 
     logger.info("1/6 Carregando e validando configuração (%s)...", config_path)
     config = load_config(config_path)
+    if os.getenv("FORCE_REFRESH", "").strip().lower() in ("1", "true", "yes"):
+        logger.info("FORCE_REFRESH ativo: forçando atualização incremental nas fontes externas (fallback de cache preservado).")
+        config["cache_validade_horas"] = 0
 
     logger.info("2/6 Coletando séries históricas (BCB, Tesouro Transparente, yfinance e Manuais)...")
     bcb_data = collect_all_bcb(config, cache_dir=cache_dir)
