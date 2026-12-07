@@ -433,6 +433,25 @@
         </div>
       </div>
 
+      <div class="card index-selector-card">
+        <div class="index-selector-top">
+          <div>
+            <span class="control-label">Critério de Otimização Simulado (Sincronizado com Abas 2 e 3)</span>
+            <div class="mini-tabs index-tabs" id="opt-index-tabs-tab4">
+              <button type="button" class="mini-tab active" data-opt-index="omega">⭐ Omega (Ω)</button>
+              <button type="button" class="mini-tab" data-opt-index="sharpe">Sharpe</button>
+              <button type="button" class="mini-tab" data-opt-index="sortino">Sortino</button>
+              <button type="button" class="mini-tab" data-opt-index="treynor">Treynor</button>
+              <button type="button" class="mini-tab" data-opt-index="modigliani">Modigliani (M²)</button>
+            </div>
+          </div>
+          <a href="educacional.html#indices-eficiencia" class="edu-link-sm">📖 Comparar os 5 índices →</a>
+        </div>
+        <div class="index-when-box" id="mc-active-portfolio-summary">
+          Carregando composição da carteira simulada...
+        </div>
+      </div>
+
       <div class="toolbar-card">
         <div class="toolbar-group">
           <span class="control-label">Carteira Projetada</span>
@@ -452,7 +471,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3>Cone de Monte Carlo (Valores Reais — P10 a P90)</h3>
+              <h3 id="mc-cone-title">Cone de Monte Carlo (Valores Reais — P10 a P90)</h3>
               <p class="card-desc">2.000 cenários futuros correlacionados (Cholesky) em poder de compra constante.</p>
             </div>
             <a href="educacional.html#monte-carlo" class="edu-link-sm">📖 Percentis</a>
@@ -463,8 +482,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3>Probabilidade de Retorno Real Negativo por Ano</h3>
-              <p class="card-desc">Chance de terminar cada ano abaixo da inflação (risco de curto prazo vs. longo prazo).</p>
+              <h3>Probabilidade de Perder para o IPCA por Ano (Perda Real)</h3>
+              <p class="card-desc">Chance de terminar cada ano <strong>abaixo da inflação IPCA</strong> (perda de poder de compra, não necessariamente prejuízo nominal em R$).</p>
             </div>
             <a href="educacional.html#monte-carlo" class="edu-link-sm">📖 Entender</a>
           </div>
@@ -475,8 +494,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>Tabela de Convergência Real por Horizonte</h3>
-            <p class="card-desc">Probabilidade de perda real e faixas de patrimônio projetado por horizonte.</p>
+            <h3 id="mc-table-title">Tabela de Convergência Real por Horizonte</h3>
+            <p class="card-desc">Probabilidade de <strong>perder para a inflação IPCA (perda real, não nominal)</strong> e faixas de patrimônio projetado para o critério selecionado.</p>
           </div>
         </div>
         <div class="table-responsive">
@@ -484,9 +503,9 @@
             <thead>
               <tr>
                 <th>Horizonte</th>
-                <th class="num">Prob. Negativo (Conservadora)</th>
-                <th class="num">Prob. Negativo (Equilibrada)</th>
-                <th class="num">Prob. Negativo (Arrojada)</th>
+                <th class="num" title="Probabilidade de perder para o IPCA (perda real de poder de compra)">Prob. &lt; IPCA (Conservadora)</th>
+                <th class="num" title="Probabilidade de perder para o IPCA (perda real de poder de compra)">Prob. &lt; IPCA (Equilibrada)</th>
+                <th class="num" title="Probabilidade de perder para o IPCA (perda real de poder de compra)">Prob. &lt; IPCA (Arrojada)</th>
                 <th class="num">Mediana Real (Selecionada)</th>
                 <th class="num">P10 Real (Pessimista)</th>
                 <th class="num">P90 Real (Otimista)</th>
@@ -495,6 +514,9 @@
             <tbody id="mc-prob-tbody"></tbody>
           </table>
         </div>
+        <p class="compact-footnote">
+          * <strong>Perda Real vs. Nominal:</strong> Os percentuais medem a chance de o retorno líquido ficar <em>abaixo da inflação (IPCA)</em> — ou seja, perda de poder de compra, e não necessariamente queda nominal em reais.
+        </p>
       </div>
     </section>
 

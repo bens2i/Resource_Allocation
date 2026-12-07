@@ -1754,11 +1754,34 @@
   // ---------------------------------------------------------------------------
   function renderArea3() {
     const reg = getActiveRegimeData();
-    const mcAll = reg.monte_carlo;
+    const optBundle = getActiveOptBundle();
+    const mcAll = (reg.monte_carlo_por_indice && reg.monte_carlo_por_indice[STATE.optIndex]) || reg.monte_carlo;
     const mc = mcAll[STATE.area3Port];
+    const selPort = optBundle.carteiras[STATE.area3Port];
     const scale = STATE.mcInitialCapital / (mc.patrimonio_base || 100);
     const anos = mc.anos;
     const p = mc.percentis;
+
+    const coneTitle = document.getElementById("mc-cone-title");
+    if (coneTitle) {
+      coneTitle.textContent = `Cone de Monte Carlo — ${PORT_LABELS[STATE.area3Port]} (${optBundle.titulo})`;
+    }
+    const tableTitle = document.getElementById("mc-table-title");
+    if (tableTitle) {
+      tableTitle.textContent = `Tabela de Convergência Real — Otimizada via ${optBundle.titulo}`;
+    }
+    const summaryBox = document.getElementById("mc-active-portfolio-summary");
+    if (summaryBox && selPort) {
+      const topWeights = Object.entries(selPort.pesos || {})
+        .filter(([, w]) => w >= 0.01)
+        .sort((a, b) => b[1] - a[1])
+        .map(([aid, w]) => `${aid} (${fmtPct(w, 1)})`)
+        .join(" + ");
+      summaryBox.innerHTML =
+        `<strong>Simulando ${PORT_LABELS[STATE.area3Port]} via ${optBundle.titulo}:</strong> ` +
+        `Retorno Real Esperado <strong>${fmtPct(selPort.retorno_real_aa)} a.a.</strong> • Vol <strong>${fmtPct(selPort.volatilidade_aa)}</strong><br>` +
+        `<span style="font-size:0.79rem;color:#4c1d95">Pesos: ${topWeights}</span>`;
+    }
 
     const p10 = p.p10.map((v) => v * scale);
     const p25 = p.p25.map((v) => v * scale);
@@ -2367,12 +2390,13 @@
       });
     });
 
-    // Seletor do Índice de Otimização (sincronizado entre Aba 2 e Aba 3)
+    // Seletor do Índice de Otimização (sincronizado entre Aba 2, Aba 3 e Aba 4)
     document.querySelectorAll("[data-opt-index]").forEach((btn) => {
       btn.addEventListener("click", () => {
         STATE.optIndex = btn.dataset.optIndex;
         syncMiniTabs("opt-index-tabs", STATE.optIndex, "optIndex");
         syncMiniTabs("opt-index-tabs-tab3", STATE.optIndex, "optIndex");
+        syncMiniTabs("opt-index-tabs-tab4", STATE.optIndex, "optIndex");
         renderActiveTab();
       });
     });

@@ -125,12 +125,10 @@ def run_monte_carlo_all_regimes(
     horizonte_anos: int = 20,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Executa simulações de Monte Carlo para todas as carteiras nos dois regimes."""
+    """Executa simulações de Monte Carlo para todas as carteiras e critérios nos dois regimes."""
     output: dict[str, Any] = {}
     for regime in ("com_imoveis", "sem_imoveis"):
-        output[regime] = {}
         reg_data = opt_results[regime]
-        carteiras = reg_data["carteiras"]
         elig_ids = reg_data.get("ativos_elegiveis", list(real_returns_matrix.columns))
         mu_map = reg_data.get("mu_mensal_map")
         cov_mat = reg_data.get("cov_mensal_matrix")
@@ -139,16 +137,34 @@ def run_monte_carlo_all_regimes(
             if mu_map is not None
             else None
         )
-        for idx, (nome_cart, cart_data) in enumerate(carteiras.items()):
-            output[regime][nome_cart] = simulate_portfolio_monte_carlo(
-                real_returns_df=real_returns_matrix,
-                weights=cart_data["pesos"],
-                n_simulacoes=n_simulacoes,
-                horizonte_anos=horizonte_anos,
-                seed=seed + idx,  # determinístico por carteira
-                patrimonio_inicial=100.0,
-                mu_mensal_override=mu_vec,
-                cov_mensal_override=cov_mat,
-                asset_ids_override=elig_ids if (mu_vec is not None and cov_mat is not None) else None,
-            )
+
+        def _run_bundle(carteiras_dict: dict[str, Any]) -> dict[str, Any]:
+            res_bundle: dict[str, Any] = {}
+            for idx, (nome_cart, cart_data) in enumerate(carteiras_dict.items()):
+                res_bundle[nome_cart] = simulate_portfolio_monte_carlo(
+                    real_returns_df=real_returns_matrix,
+                    weights=cart_data["pesos"],
+                    n_simulacoes=n_simulacoes,
+                    horizonte_anos=horizonte_anos,
+                    seed=seed + idx,
+                    patrimonio_inicial=100.0,
+                    mu_mensal_override=mu_vec,
+                    cov_mensal_override=cov_mat,
+                    asset_ids_override=elig_ids if (mu_vec is not None and cov_mat is not None) else None,
+                )
+            return res_bundle
+
+        by_index: dict[str, Any] = {}
+        opt_by_idx = reg_data.get("otimizacoes_por_indice", {})
+        for crit_key, crit_bundle in opt_by_idx.items():
+            if crit_key == "modigliani" and "sharpe" in by_index:
+                by_index[crit_key] = by_index["sharpe"]
+            else:
+                by_index[crit_key] = _run_bundle(crit_bundle["carteiras"])
+
+        default_mc = by_index.get("omega") or _run_bundle(reg_data["carteiras"])
+        output[regime] = {
+            **default_mc,
+            "_por_indice": by_index,
+        }
     return output
