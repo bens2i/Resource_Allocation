@@ -83,6 +83,10 @@ def build_web_payload(
         aid = rec["id_ativo"]
         meta_a = ativos_meta[aid]
         rec["aliquota_ir"] = float(meta_a["aliquota_ir"])
+        if meta_a.get("cotacao_atual") is not None:
+            rec["cotacao_atual"] = round(float(meta_a["cotacao_atual"]), 2)
+        if meta_a.get("cotacao_data_ref"):
+            rec["cotacao_data_ref"] = str(meta_a["cotacao_data_ref"])
         if meta_a.get("titulo_ref_hoje"):
             rec["titulo_ref_hoje"] = str(meta_a["titulo_ref_hoje"])
         if meta_a.get("taxa_hoje"):

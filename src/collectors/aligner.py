@@ -166,6 +166,9 @@ def align_all_assets(
         if ticker not in market_data:
             raise ValueError(f"Dados de mercado ausentes para '{ticker}'.")
         m_df = market_data[ticker]
+        m_sorted = m_df["adj_close"].astype(float).sort_index().dropna()
+        cotacao_atual = float(m_sorted.iloc[-1]) if not m_sorted.empty else None
+        cotacao_data_ref = str(m_sorted.index[-1].date()) if not m_sorted.empty else None
         m_ret = _daily_price_to_monthly_return(m_df["adj_close"])
         m_ret = m_ret.reindex(macro_idx).dropna()
 
@@ -208,6 +211,8 @@ def align_all_assets(
             "aliquota_ir": float(item["aliquota_ir"]),
             "origem": "MERCADO",
             "meses_historico": int(len(m_ret)),
+            "cotacao_atual": cotacao_atual,
+            "cotacao_data_ref": cotacao_data_ref,
             "nota_metodologica": nota_metodologica,
         }
 

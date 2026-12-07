@@ -129,6 +129,14 @@
       maximumFractionDigits: 0,
     });
 
+  const fmtPriceBRL = (v) =>
+    Number(v).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
   const fmtDateBR = (isoStr) => {
     if (!isoStr || typeof isoStr !== "string") return "";
     const parts = isoStr.slice(0, 10).split("-");
@@ -933,8 +941,12 @@
     assets.sort((a, b) => {
       const va = a[col];
       const vb = b[col];
-      if (typeof va === "string") return va.localeCompare(vb, "pt-BR") * asc;
-      return (Number(va) - Number(vb)) * asc;
+      if (typeof va === "string" || typeof vb === "string") {
+        return String(va || "").localeCompare(String(vb || ""), "pt-BR") * asc;
+      }
+      const na = va === null || va === undefined ? -1 : Number(va);
+      const nb = vb === null || vb === undefined ? -1 : Number(vb);
+      return (na - nb) * asc;
     });
 
     document.querySelectorAll("#assets-table thead th").forEach((th) => {
@@ -946,7 +958,7 @@
 
     const tbody = document.getElementById("assets-tbody");
     if (!assets.length) {
-      tbody.innerHTML = `<tr><td colspan="19" style="text-align:center;padding:18px;color:#64748b">Nenhum ativo encontrado para "${STATE.searchQuery}".</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="20" style="text-align:center;padding:18px;color:#64748b">Nenhum ativo encontrado para "${STATE.searchQuery}".</td></tr>`;
       return;
     }
     tbody.innerHTML = assets
@@ -961,10 +973,17 @@
           : a.id_ativo === "IMAB11" && a.nota_metodologica
             ? `${a.id_ativo} • <span style="color:#1d4ed8">Proxy IMA-B pré-IPO*</span>`
             : a.id_ativo;
+        const cotacaoCell =
+          a.cotacao_atual !== null && a.cotacao_atual !== undefined
+            ? `<strong>${fmtPriceBRL(a.cotacao_atual)}</strong>${a.cotacao_data_ref ? `<br><small style="color:#64748b">${fmtDateBR(a.cotacao_data_ref)}</small>` : ""}`
+            : a.taxa_hoje
+              ? `<span style="color:#059669;font-weight:600">${a.taxa_hoje}</span>`
+              : `<span style="color:#94a3b8">Manual</span>`;
         return `
           <tr>
             <td><strong>${a.nome}</strong><br><small style="color:#64748b">${extraSub}</small></td>
             <td><span class="class-pill">${a.classe}</span></td>
+            <td class="num">${cotacaoCell}</td>
             <td class="num">${a.meses_historico}</td>
             <td class="num">${fmtPct(a.retorno_nominal_aa)}</td>
             <td class="num">${fmtPct(a.retorno_liquido_aa)}</td>
