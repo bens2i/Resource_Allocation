@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -39,7 +39,7 @@ jobs:
         run: python src/main.py
 
       - name: Rodar suíte de validação pytest
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: Commitar dados atualizados (docs/data.json, resumo_metricas.csv e cache)
         run: |
@@ -54,7 +54,7 @@ jobs:
           fi
 
       - name: Preparar artefato para GitHub Pages (docs/)
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs
 
@@ -67,4 +67,4 @@ jobs:
     steps:
       - name: Deploy no GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
