@@ -1,16 +1,16 @@
 titulo,tipo_titulo,vencimento,ano_vencimento,prazo_anos,data_ref,taxa_compra,taxa_venda,taxa_formatada,pu_base
-Tesouro IPCA+ 2029,Tesouro IPCA+,2029-05-15,2029,2.4,2026-12-08,7.35,7.47,IPCA + 7.35% a.a.,4023.08
-Tesouro IPCA+ 2032,Tesouro IPCA+,2032-08-15,2032,5.7,2026-12-08,7.63,7.75,IPCA + 7.63% a.a.,3137.68
-Tesouro IPCA+ 2035,Tesouro IPCA+,2035-05-15,2035,8.4,2026-12-08,7.62,7.74,IPCA + 7.62% a.a.,2562.71
-Tesouro IPCA+ 2040,Tesouro IPCA+,2040-08-15,2040,13.7,2026-12-08,7.3,7.42,IPCA + 7.30% a.a.,1806.41
-Tesouro IPCA+ 2045,Tesouro IPCA+,2045-05-15,2045,18.4,2026-12-08,7.23,7.35,IPCA + 7.23% a.a.,1304.91
-Tesouro IPCA+ 2050,Tesouro IPCA+,2050-08-15,2050,23.7,2026-12-08,7.26,7.38,IPCA + 7.26% a.a.,895.35
-Tesouro Prefixado 2027,Tesouro Prefixado,2027-01-01,2027,0.1,2026-12-08,13.53,13.65,13.53% a.a.,991.4
-Tesouro Prefixado 2028,Tesouro Prefixado,2028-01-01,2028,1.1,2026-12-08,13.84,13.96,13.84% a.a.,870.25
-Tesouro Prefixado 2029,Tesouro Prefixado,2029-01-01,2029,2.1,2026-12-08,14.12,14.24,14.12% a.a.,761.39
-Tesouro Prefixado 2031,Tesouro Prefixado,2031-01-01,2031,4.1,2026-12-08,14.5,14.62,14.50% a.a.,576.55
-Tesouro Prefixado 2032,Tesouro Prefixado,2032-01-01,2032,5.1,2026-12-08,14.61,14.73,14.61% a.a.,500.59
-Tesouro Selic 2027,Tesouro Selic,2027-03-01,2027,0.2,2026-12-08,0.07,0.08,Selic + 0.07% a.a.,20455.49
-Tesouro Selic 2028,Tesouro Selic,2028-03-01,2028,1.2,2026-12-08,0.05,0.06,Selic + 0.05% a.a.,20443.56
-Tesouro Selic 2029,Tesouro Selic,2029-03-01,2029,2.2,2026-12-08,0.07,0.08,Selic + 0.07% a.a.,20425.06
-Tesouro Selic 2031,Tesouro Selic,2031-03-01,2031,4.2,2026-12-08,0.12,0.13,Selic + 0.12% a.a.,20346.97
+Tesouro IPCA+ 2029,Tesouro IPCA+,2029-05-15,2029,2.4,2026-12-09,7.19,7.31,IPCA + 7.19% a.a.,4039.13
+Tesouro IPCA+ 2032,Tesouro IPCA+,2032-08-15,2032,5.7,2026-12-09,7.48,7.6,IPCA + 7.48% a.a.,3163.77
+Tesouro IPCA+ 2035,Tesouro IPCA+,2035-05-15,2035,8.4,2026-12-09,7.48,7.6,IPCA + 7.48% a.a.,2591.82
+Tesouro IPCA+ 2040,Tesouro IPCA+,2040-08-15,2040,13.7,2026-12-09,7.18,7.3,IPCA + 7.18% a.a.,1834.83
+Tesouro IPCA+ 2045,Tesouro IPCA+,2045-05-15,2045,18.4,2026-12-09,7.13,7.25,IPCA + 7.13% a.a.,1327.9
+Tesouro IPCA+ 2050,Tesouro IPCA+,2050-08-15,2050,23.7,2026-12-09,7.18,7.3,IPCA + 7.18% a.a.,911.55
+Tesouro Prefixado 2027,Tesouro Prefixado,2027-01-01,2027,0.1,2026-12-09,13.53,13.65,13.53% a.a.,991.9
+Tesouro Prefixado 2028,Tesouro Prefixado,2028-01-01,2028,1.1,2026-12-09,13.7,13.82,13.70% a.a.,871.83
+Tesouro Prefixado 2029,Tesouro Prefixado,2029-01-01,2029,2.1,2026-12-09,13.97,14.09,13.97% a.a.,763.84
+Tesouro Prefixado 2031,Tesouro Prefixado,2031-01-01,2031,4.1,2026-12-09,14.33,14.45,14.33% a.a.,580.33
+Tesouro Prefixado 2032,Tesouro Prefixado,2032-01-01,2032,5.1,2026-12-09,14.45,14.57,14.45% a.a.,504.39
+Tesouro Selic 2027,Tesouro Selic,2027-03-01,2027,0.2,2026-12-09,0.07,0.08,Selic + 0.07% a.a.,20466.0
+Tesouro Selic 2028,Tesouro Selic,2028-03-01,2028,1.2,2026-12-09,0.05,0.06,Selic + 0.05% a.a.,20454.43
+Tesouro Selic 2029,Tesouro Selic,2029-03-01,2029,2.2,2026-12-09,0.06,0.07,Selic + 0.06% a.a.,20435.99
+Tesouro Selic 2031,Tesouro Selic,2031-03-01,2031,4.2,2026-12-09,0.12,0.13,Selic + 0.12% a.a.,20359.04
