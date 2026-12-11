@@ -1,7 +1,7 @@
 // Gerado automaticamente a partir de data.json para suporte offline (file://)
 window.__DASHBOARD_DATA__ = {
   "metadata": {
-    "atualizado_em": "2026-12-10T23:08:21Z",
+    "atualizado_em": "2026-12-11T22:59:45Z",
     "janela_anos": 20,
     "moeda_base": "BRL",
     "data_inicio_macro": "2006-11-30",
@@ -16,14 +16,14 @@ window.__DASHBOARD_DATA__ = {
     "ipca_12m": 0.04628360717970881,
     "igpm_12m": 0.052464866840352675,
     "selic_atual_aa": 0.13649989315282562,
-    "selic_data_ref": "2026-12-09",
+    "selic_data_ref": "2026-12-11",
     "selic_12m": 0.14243756509245253,
     "cdi_atual_aa": 0.13649989315282562,
-    "cdi_data_ref": "2026-12-08",
+    "cdi_data_ref": "2026-12-10",
     "cdi_12m": 0.14243756509245253,
-    "ptax_atual": 5.6853,
-    "ptax_data_ref": "2026-12-09",
-    "ptax_var_12m": 0.04183617372182513,
+    "ptax_atual": 5.7407,
+    "ptax_data_ref": "2026-12-11",
+    "ptax_var_12m": 0.05844718550067296,
     "juros_reais_12m": 0.08622546062467484,
     "ipca_aa": 0.05594260905270998,
     "igpm_aa": 0.06638631129557915,
@@ -42,11 +42,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2029-05-15",
       "ano_vencimento": 2029,
       "prazo_anos": 2.4,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 7.19,
-      "taxa_venda": 7.31,
-      "taxa_formatada": "IPCA + 7.19% a.a.",
-      "pu_base": 4039.13
+      "data_ref": "2026-12-10",
+      "taxa_compra": 7.15,
+      "taxa_venda": 7.27,
+      "taxa_formatada": "IPCA + 7.15% a.a.",
+      "pu_base": 4044.34
     },
     {
       "titulo": "Tesouro IPCA+ 2032",
@@ -54,11 +54,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2032-08-15",
       "ano_vencimento": 2032,
       "prazo_anos": 5.7,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 7.48,
-      "taxa_venda": 7.6,
-      "taxa_formatada": "IPCA + 7.48% a.a.",
-      "pu_base": 3163.77
+      "data_ref": "2026-12-10",
+      "taxa_compra": 7.53,
+      "taxa_venda": 7.65,
+      "taxa_formatada": "IPCA + 7.53% a.a.",
+      "pu_base": 3156.76
     },
     {
       "titulo": "Tesouro IPCA+ 2035",
@@ -66,11 +66,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2035-05-15",
       "ano_vencimento": 2035,
       "prazo_anos": 8.4,
-      "data_ref": "2026-12-09",
+      "data_ref": "2026-12-10",
       "taxa_compra": 7.48,
       "taxa_venda": 7.6,
       "taxa_formatada": "IPCA + 7.48% a.a.",
-      "pu_base": 2591.82
+      "pu_base": 2592.87
     },
     {
       "titulo": "Tesouro IPCA+ 2040",
@@ -78,11 +78,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2040-08-15",
       "ano_vencimento": 2040,
       "prazo_anos": 13.7,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 7.18,
-      "taxa_venda": 7.3,
-      "taxa_formatada": "IPCA + 7.18% a.a.",
-      "pu_base": 1834.83
+      "data_ref": "2026-12-10",
+      "taxa_compra": 7.21,
+      "taxa_venda": 7.33,
+      "taxa_formatada": "IPCA + 7.21% a.a.",
+      "pu_base": 1828.58
     },
     {
       "titulo": "Tesouro IPCA+ 2045",
@@ -90,11 +90,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2045-05-15",
       "ano_vencimento": 2045,
       "prazo_anos": 18.4,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 7.13,
-      "taxa_venda": 7.25,
-      "taxa_formatada": "IPCA + 7.13% a.a.",
-      "pu_base": 1327.9
+      "data_ref": "2026-12-10",
+      "taxa_compra": 7.15,
+      "taxa_venda": 7.27,
+      "taxa_formatada": "IPCA + 7.15% a.a.",
+      "pu_base": 1323.9
     },
     {
       "titulo": "Tesouro IPCA+ 2050",
@@ -102,11 +102,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2050-08-15",
       "ano_vencimento": 2050,
       "prazo_anos": 23.7,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 7.18,
-      "taxa_venda": 7.3,
-      "taxa_formatada": "IPCA + 7.18% a.a.",
-      "pu_base": 911.55
+      "data_ref": "2026-12-10",
+      "taxa_compra": 7.19,
+      "taxa_venda": 7.31,
+      "taxa_formatada": "IPCA + 7.19% a.a.",
+      "pu_base": 909.91
     },
     {
       "titulo": "Tesouro Prefixado 2027",
@@ -114,11 +114,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2027-01-01",
       "ano_vencimento": 2027,
       "prazo_anos": 0.1,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 13.53,
-      "taxa_venda": 13.65,
-      "taxa_formatada": "13.53% a.a.",
-      "pu_base": 991.9
+      "data_ref": "2026-12-10",
+      "taxa_compra": 13.52,
+      "taxa_venda": 13.64,
+      "taxa_formatada": "13.52% a.a.",
+      "pu_base": 992.41
     },
     {
       "titulo": "Tesouro Prefixado 2028",
@@ -126,11 +126,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2028-01-01",
       "ano_vencimento": 2028,
       "prazo_anos": 1.1,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 13.7,
-      "taxa_venda": 13.82,
-      "taxa_formatada": "13.70% a.a.",
-      "pu_base": 871.83
+      "data_ref": "2026-12-10",
+      "taxa_compra": 13.63,
+      "taxa_venda": 13.75,
+      "taxa_formatada": "13.63% a.a.",
+      "pu_base": 872.85
     },
     {
       "titulo": "Tesouro Prefixado 2029",
@@ -138,11 +138,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2029-01-01",
       "ano_vencimento": 2029,
       "prazo_anos": 2.1,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 13.97,
-      "taxa_venda": 14.09,
-      "taxa_formatada": "13.97% a.a.",
-      "pu_base": 763.84
+      "data_ref": "2026-12-10",
+      "taxa_compra": 13.86,
+      "taxa_venda": 13.98,
+      "taxa_formatada": "13.86% a.a.",
+      "pu_base": 765.75
     },
     {
       "titulo": "Tesouro Prefixado 2031",
@@ -150,11 +150,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2031-01-01",
       "ano_vencimento": 2031,
       "prazo_anos": 4.1,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 14.33,
-      "taxa_venda": 14.45,
-      "taxa_formatada": "14.33% a.a.",
-      "pu_base": 580.33
+      "data_ref": "2026-12-10",
+      "taxa_compra": 14.28,
+      "taxa_venda": 14.4,
+      "taxa_formatada": "14.28% a.a.",
+      "pu_base": 581.66
     },
     {
       "titulo": "Tesouro Prefixado 2032",
@@ -162,11 +162,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2032-01-01",
       "ano_vencimento": 2032,
       "prazo_anos": 5.1,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 14.45,
-      "taxa_venda": 14.57,
-      "taxa_formatada": "14.45% a.a.",
-      "pu_base": 504.39
+      "data_ref": "2026-12-10",
+      "taxa_compra": 14.41,
+      "taxa_venda": 14.53,
+      "taxa_formatada": "14.41% a.a.",
+      "pu_base": 505.55
     },
     {
       "titulo": "Tesouro Selic 2027",
@@ -174,11 +174,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2027-03-01",
       "ano_vencimento": 2027,
       "prazo_anos": 0.2,
-      "data_ref": "2026-12-09",
-      "taxa_compra": 0.07,
-      "taxa_venda": 0.08,
-      "taxa_formatada": "Selic + 0.07% a.a.",
-      "pu_base": 20466.0
+      "data_ref": "2026-12-10",
+      "taxa_compra": 0.06,
+      "taxa_venda": 0.07,
+      "taxa_formatada": "Selic + 0.06% a.a.",
+      "pu_base": 20476.8
     },
     {
       "titulo": "Tesouro Selic 2028",
@@ -186,11 +186,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2028-03-01",
       "ano_vencimento": 2028,
       "prazo_anos": 1.2,
-      "data_ref": "2026-12-09",
+      "data_ref": "2026-12-10",
       "taxa_compra": 0.05,
       "taxa_venda": 0.06,
       "taxa_formatada": "Selic + 0.05% a.a.",
-      "pu_base": 20454.43
+      "pu_base": 20465.7
     },
     {
       "titulo": "Tesouro Selic 2029",
@@ -198,11 +198,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2029-03-01",
       "ano_vencimento": 2029,
       "prazo_anos": 2.2,
-      "data_ref": "2026-12-09",
+      "data_ref": "2026-12-10",
       "taxa_compra": 0.06,
       "taxa_venda": 0.07,
       "taxa_formatada": "Selic + 0.06% a.a.",
-      "pu_base": 20435.99
+      "pu_base": 20449.62
     },
     {
       "titulo": "Tesouro Selic 2031",
@@ -210,11 +210,11 @@ window.__DASHBOARD_DATA__ = {
       "vencimento": "2031-03-01",
       "ano_vencimento": 2031,
       "prazo_anos": 4.2,
-      "data_ref": "2026-12-09",
+      "data_ref": "2026-12-10",
       "taxa_compra": 0.12,
       "taxa_venda": 0.13,
       "taxa_formatada": "Selic + 0.12% a.a.",
-      "pu_base": 20359.04
+      "pu_base": 20372.13
     }
   ],
   "imovel_defaults": {
@@ -311,7 +311,7 @@ window.__DASHBOARD_DATA__ = {
       "modigliani_m2": 0.1056265198690412,
       "aliquota_ir": 0.15,
       "titulo_ref_hoje": "Tesouro IPCA+ 2045",
-      "taxa_hoje": "IPCA + 7.13% a.a.",
+      "taxa_hoje": "IPCA + 7.15% a.a.",
       "nota_metodologica": "Série histórica chain-linked de Tesouro IPCA+ (prazo 12.0–40.0 anos) com marcação a mercado via Tesouro Transparente."
     },
     {
@@ -340,7 +340,7 @@ window.__DASHBOARD_DATA__ = {
       "modigliani_m2": 0.1264172768536117,
       "aliquota_ir": 0.15,
       "titulo_ref_hoje": "Tesouro Prefixado 2029",
-      "taxa_hoje": "13.97% a.a.",
+      "taxa_hoje": "13.86% a.a.",
       "nota_metodologica": "Série histórica chain-linked de Tesouro Prefixado (prazo 1.5–6.5 anos) com marcação a mercado via Tesouro Transparente."
     },
     {
@@ -368,8 +368,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.009758616497319503,
       "modigliani_m2": 0.07466158715258249,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 162.94,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 162.67,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "SMAL11",
@@ -396,8 +396,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.017406817985956717,
       "modigliani_m2": 0.06911639628984188,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 98.0,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 98.31,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "DIVO11",
@@ -424,8 +424,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.0012720473592230505,
       "modigliani_m2": 0.08216619330983455,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 118.1,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 118.32,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "IVVB11",
@@ -452,8 +452,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.6131809531031949,
       "modigliani_m2": 0.20298001339406624,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 460.0,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 459.56,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "WRLD11",
@@ -480,8 +480,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": 0.2950361552368932,
       "modigliani_m2": 0.059962268344198606,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 152.65,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 152.05,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "IMAB11",
@@ -508,8 +508,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": 0.08922845346077256,
       "modigliani_m2": 0.11604644125817702,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 121.81,
-      "cotacao_data_ref": "2026-12-10",
+      "cotacao_atual": 121.9,
+      "cotacao_data_ref": "2026-12-11",
       "nota_metodologica": "Ajuste explícito: 151 meses pré-IPO do IMAB11 na B3 (11/2006 a 05/2019) completados com proxy IMA-B teórico calculado dos PUs reais de NTN-Bs do Tesouro Transparente (taxa adm. 0,25% a.a.); demais 89 meses são cotações reais da B3."
     },
     {
@@ -537,8 +537,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.3197064173093978,
       "modigliani_m2": -0.016614908264064657,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 12.29,
-      "cotacao_data_ref": "2026-12-10"
+      "cotacao_atual": 12.37,
+      "cotacao_data_ref": "2026-12-11"
     },
     {
       "id_ativo": "IMOVEL_RESIDENCIAL",
