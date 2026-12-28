@@ -1,7 +1,7 @@
 // Gerado automaticamente a partir de data.json para suporte offline (file://)
 window.__DASHBOARD_DATA__ = {
   "metadata": {
-    "atualizado_em": "2026-12-25T22:34:13Z",
+    "atualizado_em": "2026-12-28T22:33:08Z",
     "janela_anos": 20,
     "moeda_base": "BRL",
     "data_inicio_macro": "2006-12-31",
@@ -16,14 +16,14 @@ window.__DASHBOARD_DATA__ = {
     "ipca_12m": 0.048163533804706615,
     "igpm_12m": 0.06264628621638879,
     "selic_atual_aa": 0.13649989315282562,
-    "selic_data_ref": "2026-12-24",
+    "selic_data_ref": "2026-12-28",
     "selic_12m": 0.14149574730201397,
     "cdi_atual_aa": 0.13649989315282562,
-    "cdi_data_ref": "2026-12-23",
+    "cdi_data_ref": "2026-12-24",
     "cdi_12m": 0.14149574730201397,
-    "ptax_atual": 5.6779,
-    "ptax_data_ref": "2026-12-24",
-    "ptax_var_12m": 0.02581752484191502,
+    "ptax_atual": 5.6691,
+    "ptax_data_ref": "2026-12-28",
+    "ptax_var_12m": 0.023063180120188598,
     "juros_reais_12m": 0.08427726828796334,
     "ipca_aa": 0.05596891980634111,
     "igpm_aa": 0.0666450338571527,
@@ -368,8 +368,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.0070236903147244695,
       "modigliani_m2": 0.07748769885422739,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 164.69,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 164.58,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "SMAL11",
@@ -396,8 +396,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.00826357509383133,
       "modigliani_m2": 0.07729324106263899,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 98.77,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 98.35,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "DIVO11",
@@ -424,8 +424,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": 0.0026855368951376976,
       "modigliani_m2": 0.0859568148312,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 119.54,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 119.6,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "IVVB11",
@@ -452,8 +452,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.5900871344000893,
       "modigliani_m2": 0.20022607829026798,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 470.5,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 475.77,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "WRLD11",
@@ -480,8 +480,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": 0.30710698601142383,
       "modigliani_m2": 0.05658982844513452,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 153.91,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 155.41,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "IMAB11",
@@ -508,8 +508,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": 0.08920585694905271,
       "modigliani_m2": 0.11611623076717968,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 123.44,
-      "cotacao_data_ref": "2026-12-23",
+      "cotacao_atual": 123.27,
+      "cotacao_data_ref": "2026-12-28",
       "nota_metodologica": "Ajuste explícito: 150 meses pré-IPO do IMAB11 na B3 (12/2006 a 05/2019) completados com proxy IMA-B teórico calculado dos PUs reais de NTN-Bs do Tesouro Transparente (taxa adm. 0,25% a.a.); demais 90 meses são cotações reais da B3."
     },
     {
@@ -537,8 +537,8 @@ window.__DASHBOARD_DATA__ = {
       "treynor_ratio": -0.3151770037065305,
       "modigliani_m2": -0.01530351065801075,
       "aliquota_ir": 0.15,
-      "cotacao_atual": 12.81,
-      "cotacao_data_ref": "2026-12-23"
+      "cotacao_atual": 12.77,
+      "cotacao_data_ref": "2026-12-28"
     },
     {
       "id_ativo": "IMOVEL_RESIDENCIAL",
